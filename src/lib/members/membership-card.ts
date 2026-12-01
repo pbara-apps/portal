@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { MEMBER_PLACEHOLDER_PHOTO } from "@/features/chapter/lib/member-utils";
+import { memberNumbers } from "@/features/chapter/lib/ran-number";
 import type { PortalMember } from "@/features/chapter/types";
 
 /** Loads an image as a data URL for the PDF; returns null if it can't be loaded. */
@@ -24,9 +25,11 @@ const imageFormat = (dataUrl: string) => (dataUrl.startsWith("data:image/png") ?
 /**
  * Downloads a bank-card-sized (85.6 × 54 mm) membership card:
  * logo + association name, the member's photo (or the logo), name,
- * member ID, rank and chapter.
+ * member ID, rank and chapter. The RAN number is the main ID when set,
+ * with the association ID in small print under the photo.
  */
 export async function downloadMembershipCard(member: PortalMember) {
+  const ids = memberNumbers(member);
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [85.6, 54] });
   const primary: [number, number, number] = [30, 58, 138];
   const gold: [number, number, number] = [212, 160, 23];
@@ -52,6 +55,15 @@ export async function downloadMembershipCard(member: PortalMember) {
   if (photo) doc.addImage(photo, imageFormat(photo), 4, 17, 22, 26);
   doc.setDrawColor(...gold);
   doc.rect(4, 17, 22, 26);
+  if (ids.secondary) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(4.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text("ASSOCIATION ID", 4, 46.5);
+    doc.setFontSize(5.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(ids.secondary, 4, 49);
+  }
 
   // Details
   doc.setTextColor(15, 23, 42);
@@ -59,7 +71,7 @@ export async function downloadMembershipCard(member: PortalMember) {
   doc.setFontSize(9);
   doc.text(doc.splitTextToSize(member.fullName, 54), 30, 21);
   const rows: [string, string][] = [
-    ["Member ID", member.memberId ?? "Pending approval"],
+    [ids.isRan ? "RAN Member ID" : "Member ID", ids.primary ?? "Pending approval"],
     ["Rank", member.rank?.name ?? "—"],
     ["Chapter", member.chapter?.name ?? "—"],
     ["Church", member.church?.name ?? "—"],
@@ -79,5 +91,7 @@ export async function downloadMembershipCard(member: PortalMember) {
   doc.setFillColor(...primary);
   doc.rect(0, 51, 85.6, 3, "F");
 
-  doc.save(`${member.memberId ?? member.fullName.replace(/\s+/g, "-")}-card.pdf`);
+  // "RAN/NAT-0012" → "RAN-NAT-0012": no slashes in file names.
+  const fileId = (ids.primary ?? member.fullName).replace(/[\s/\\]+/g, "-");
+  doc.save(`${fileId}-card.pdf`);
 }

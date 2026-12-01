@@ -4,6 +4,7 @@ import {
   LuBriefcase,
   LuBuilding2,
   LuCalendar,
+  LuIdCard,
   LuMail,
   LuPencil,
   LuPhone,
@@ -168,9 +169,14 @@ export function ExecutiveViewDrawer({
                 icon={<LuBuilding2 size={14} />}
               />
               <ProfileDetail
-                label="Chapter"
-                value={executive.chapterName}
+                label="Counts in chapter"
+                value={executive.member?.chapter?.name ?? executive.chapterName}
                 icon={<LuBuilding2 size={14} />}
+              />
+              <ProfileDetail
+                label="Member record"
+                value={memberRecordLabel(executive.member)}
+                icon={<LuIdCard size={14} />}
               />
             </ProfileSection>
 
@@ -261,4 +267,11 @@ function ProfileDetail({
       </p>
     </div>
   );
+}
+
+/** e.g. "RAN/NAT-0012 · own executive record" or "Linked to Ada Obi (PBARA-000045)". The RAN number leads when set. */
+function memberRecordLabel(member: AdminExecutive["member"]) {
+  if (!member) return "Not linked yet — set it by editing this executive";
+  const id = member.ranNumber ?? member.memberNumber ?? "no member ID";
+  return member.isOwnRecord ? `${id} · own executive record` : `Linked to ${member.fullName} (${id})`;
 }

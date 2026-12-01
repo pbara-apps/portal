@@ -22,6 +22,7 @@ import { useGetAdminDashboard } from "@/lib/api/admin";
 import type { AdminDashboardStats } from "@/types/admin-dashboard";
 import { ActivityFeed } from "./ActivityFeed";
 import { DirectorDeskPreview } from "./DirectorDeskPreview";
+import { MembershipOverview } from "./MembershipOverview";
 import { QuickActions, type QuickLink } from "./QuickActions";
 
 const SHORTCUTS: QuickLink[] = [
@@ -155,6 +156,8 @@ export function AdminDashboardContent() {
       ) : (
         <>
           {data && data.unreadMessages > 0 ? <UnreadMessagesNotice count={data.unreadMessages} /> : null}
+
+          <MembershipOverview />
 
           <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-6">
             <div className="min-w-0 space-y-6 lg:col-span-2">

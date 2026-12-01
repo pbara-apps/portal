@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { API_URL } from "@/config/env";
 import { mapMember, type RawMember } from "../lib/mappers";
+import type { RanChecker, RanConflict } from "../lib/ran-number";
 import type { MemberPayload, PortalDashboard, PortalRank } from "../types";
 import chapterHttp from "./http";
 
@@ -79,6 +80,13 @@ export const useAddMembers = () => {
     },
     onSuccess: invalidate,
   });
+};
+
+/** Which RAN numbers are taken (owners named only within the user's chapters). */
+export const chapterRanChecker: RanChecker = {
+  scope: "chapter",
+  check: async (ranNumbers, excludeId) =>
+    ((await chapterHttp.post("/members/ran-check", { ranNumbers, excludeId })).data ?? []) as RanConflict[],
 };
 
 export const useUpdateMember = () => {

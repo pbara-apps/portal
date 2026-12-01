@@ -9,7 +9,8 @@ import { useCensus, useSubmitCensus } from "../api/engagement";
 import { useChapterMembers } from "../api/members";
 import { ChapterSwitcher } from "../components/ChapterSwitcher";
 import { MemberAvatar } from "../components/MemberAvatar";
-import { formatDate } from "../lib/member-utils";
+import { MemberNumber } from "../components/MemberNumber";
+import { formatDate, isLeader } from "../lib/member-utils";
 import { useChapterSession, useWorkingChapter } from "../store/useChapterSession";
 
 /**
@@ -22,7 +23,9 @@ export default function CensusPage() {
   const isCounsellor = useChapterSession((s) => s.profile?.role === "counsellor");
   const { chapterId, chapterName } = useWorkingChapter();
   const { data: census, isLoading } = useCensus(chapterId, year);
-  const { data: members = [], isLoading: loadingMembers } = useChapterMembers({ chapterId, view: "active" });
+  const { data: chapterMembers = [], isLoading: loadingMembers } = useChapterMembers({ chapterId, view: "active" });
+  // Counsellors and executives are confirmed by the association, not the census.
+  const members = useMemo(() => chapterMembers.filter((m) => !isLeader(m)), [chapterMembers]);
   const submit = useSubmitCensus();
   const [leaving, setLeaving] = useState<Record<string, string>>({}); // memberId → reason
 
@@ -87,7 +90,7 @@ export default function CensusPage() {
                     <Checkbox checked={!isLeaving} onCheckedChange={(v) => toggle(m.id, v === true)} />
                     <MemberAvatar photo={m.photo} name={m.fullName} size={32} />
                     <span className="text-sm">
-                      {m.fullName} <span className="text-xs text-text-muted">{m.memberId}</span>
+                      {m.fullName} <MemberNumber member={m} fallback="" />
                     </span>
                   </label>
                   {isLeaving && (

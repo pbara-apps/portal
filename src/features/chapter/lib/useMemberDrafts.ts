@@ -9,12 +9,17 @@ import {
   newDraft,
   readMemberWorkbook,
 } from "./member-excel";
+import { normalizeRanNumber, type RanChecker, ranConflictMessage } from "./ran-number";
+import { useRanConflicts } from "./useRanConflicts";
 
 /**
  * Draft rows for the "add members" drawer, typed by hand or loaded from an
  * Excel file. Shared by the chapter portal and the admin side.
+ *
+ * RAN numbers are checked as they are entered: a number repeated in the
+ * list or already registered to someone stops the rows from being submitted.
  */
-export function useMemberDrafts(ranks: PortalRank[]) {
+export function useMemberDrafts(ranks: PortalRank[], ranChecker: RanChecker) {
   const [rows, setRows] = useState<DraftMember[]>(() => [newDraft()]);
   const [importing, setImporting] = useState(false);
 
@@ -66,11 +71,31 @@ export function useMemberDrafts(ranks: PortalRank[]) {
   };
 
   const filledRows = rows.filter((r) => !isBlankDraft(r));
-  const invalidRows = filledRows.filter((r) => draftErrors(r).length > 0);
+
+  const ran = useRanConflicts(ranChecker, filledRows.map((r) => r.ranNumber));
+  /** Row key → why its RAN number can't be used. */
+  const ranIssues = new Map<string, string>();
+  const ranCounts = new Map<string, number>();
+  for (const r of filledRows) {
+    const n = normalizeRanNumber(r.ranNumber);
+    if (n) ranCounts.set(n, (ranCounts.get(n) ?? 0) + 1);
+  }
+  for (const r of filledRows) {
+    const n = normalizeRanNumber(r.ranNumber);
+    if (!n) continue;
+    const conflict = ran.conflictFor(n);
+    if ((ranCounts.get(n) ?? 0) > 1) ranIssues.set(r.key, "This RAN number is entered for another member in this list.");
+    else if (conflict) ranIssues.set(r.key, ranConflictMessage(conflict));
+  }
+
+  const invalidRows = filledRows.filter((r) => draftErrors(r).length > 0 || ranIssues.has(r.key));
 
   /** Returns a message if the rows can't be submitted yet, or null. */
   const problem = (): string | null => {
     if (filledRows.length === 0) return "Add at least one member.";
+    if (ranIssues.size > 0) {
+      return `${ranIssues.size} RAN number${ranIssues.size === 1 ? " is" : "s are"} already registered or repeated. Fix ${ranIssues.size === 1 ? "it" : "them"} before submitting.`;
+    }
     if (invalidRows.length > 0) {
       return `${invalidRows.length} member${invalidRows.length === 1 ? " needs" : "s need"} a name or rank.`;
     }
@@ -80,7 +105,21 @@ export function useMemberDrafts(ranks: PortalRank[]) {
     return null;
   };
 
-  return { rows, importing, filledRows, invalidRows, updateRow, removeRow, addRow, importFile, reset, problem };
+  return {
+    rows,
+    importing,
+    filledRows,
+    invalidRows,
+    /** Why a row's RAN number can't be used, if it can't. */
+    ranIssueFor: (key: string) => ranIssues.get(key),
+    ranChecking: ran.checking,
+    updateRow,
+    removeRow,
+    addRow,
+    importFile,
+    reset,
+    problem,
+  };
 }
 
 export type MemberDrafts = ReturnType<typeof useMemberDrafts>;

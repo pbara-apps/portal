@@ -9,6 +9,7 @@ import { ViewTabs } from "@/components/shared/ViewTabs";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Textarea } from "@/components/ui/textarea";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
+import { MemberNumber } from "@/features/chapter/components/MemberNumber";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { useAdminTransfers, useApproveTransfer, useRejectTransfer } from "@/lib/api/chapter-admin";
@@ -29,7 +30,7 @@ function TransferMember({ t }: { t: Transfer }) {
       <MemberAvatar photo={t.member?.photo} name={t.member?.fullName ?? ""} size={34} />
       <div className="min-w-0">
         <p className="truncate font-medium text-foreground">{t.member?.fullName}</p>
-        <p className="truncate text-xs text-muted">{t.member?.memberId}</p>
+        {t.member ? <MemberNumber member={t.member} fallback="" className="block truncate" /> : null}
       </div>
     </div>
   );

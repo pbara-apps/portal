@@ -5,7 +5,20 @@ import type { PortalMember } from "../types";
  */
 
 /** Members in these statuses can be edited from the chapter portal. */
-export const canEditMember = (member: PortalMember) => ["active", "pending", "rejected"].includes(member.status);
+/** Counsellors and executives: they count in a chapter, but the association manages their record. */
+export const isLeader = (member: Pick<PortalMember, "memberType">) => member.memberType !== "ambassador";
+
+export const LEADER_LABELS: Record<Exclude<PortalMember["memberType"], "ambassador">, string> = {
+  counsellor: "Counsellor",
+  executive: "Executive",
+};
+
+/** The leader label ("Counsellor" / "Executive"), or null for ambassadors. */
+export const leaderLabel = (member: Pick<PortalMember, "memberType">) =>
+  member.memberType === "ambassador" ? null : LEADER_LABELS[member.memberType];
+
+export const canEditMember = (member: PortalMember) =>
+  !isLeader(member) && ["active", "pending", "rejected"].includes(member.status);
 
 /** Shown when a member has no photo. */
 export const MEMBER_PLACEHOLDER_PHOTO = "/images/ra-logo.png";

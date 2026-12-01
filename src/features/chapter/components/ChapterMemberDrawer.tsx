@@ -9,9 +9,17 @@ import { downloadMembershipCard } from "@/lib/members/membership-card";
 import { cn } from "@/lib/utils";
 import { useMemberAttendance } from "../api/engagement";
 import { useMember, useRanks } from "../api/members";
-import { ageFrom, ageWarning, canEditMember, formatDate, MEMBER_PLACEHOLDER_PHOTO } from "../lib/member-utils";
+import {
+  ageFrom,
+  ageWarning,
+  canEditMember,
+  formatDate,
+  leaderLabel,
+  MEMBER_PLACEHOLDER_PHOTO,
+} from "../lib/member-utils";
 import type { PortalMember, PortalRank } from "../types";
 import { MemberEditDrawer } from "./MemberEditDrawer";
+import { MemberNumber } from "./MemberNumber";
 import { MemberStatusBadge } from "./MemberStatusBadge";
 import { RankProgressDrawer } from "./RankProgressDrawer";
 import { RankProgressLine } from "./RankProgressLine";
@@ -95,6 +103,7 @@ function MemberProfile({
 }) {
   const canEdit = canEditMember(member);
   const isActive = member.status === "active";
+  const leader = leaderLabel(member);
   const age = ageFrom(member.dateOfBirth);
   const warning = ageWarning(member.dateOfBirth, ranks.find((r) => r.id === member.rank?.id));
   const rankIndex = ranks.findIndex((r) => r.id === member.rank?.id);
@@ -108,6 +117,16 @@ function MemberProfile({
         Members <span className="mx-2 text-text-muted/50">/</span>
         <span className="truncate font-medium text-text-dark">{member.fullName}</span>
       </p>
+
+      {leader ? (
+        <div className="rounded-2xl border border-primary/10 bg-primary/[0.04] px-5 py-4 text-sm text-text-dark">
+          <p className="font-medium text-primary">{leader} of the association</p>
+          <p className="mt-0.5 leading-relaxed text-text-muted">
+            Counted as a member of {member.chapter?.name ?? "this chapter"}. Their record, chapter and rank are managed by
+            the association, so they can't be edited or transferred here.
+          </p>
+        </div>
+      ) : null}
 
       {member.reviewNote ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
@@ -130,7 +149,7 @@ function MemberProfile({
           <div className="mt-5 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <SheetTitle className="break-words text-lg font-semibold tracking-tight text-text-dark">{member.fullName}</SheetTitle>
-              <p className="mt-0.5 font-mono text-xs text-text-muted">{member.memberId ?? "ID pending"}</p>
+              <MemberNumber member={member} layout="stacked" fallback="ID pending" className="mt-1" />
             </div>
             <div className="shrink-0 text-right text-[11px] leading-relaxed text-text-muted">
               <p>Added {formatDate(member.createdAt)}</p>
@@ -177,9 +196,16 @@ function MemberProfile({
               <Row
                 label="Chapter"
                 detail={member.chapter?.name ?? "—"}
-                end={isActive ? <PillButton onClick={() => onAction("transfer")}><LuShuffle size={13} aria-hidden /> Transfer</PillButton> : null}
+                end={
+                  isActive && !leader ? (
+                    <PillButton onClick={() => onAction("transfer")}>
+                      <LuShuffle size={13} aria-hidden /> Transfer
+                    </PillButton>
+                  ) : null
+                }
               />
               <Row label="Church" detail={member.church?.name ?? "—"} />
+              {leader ? <Row label="Role" detail={leader} /> : null}
               <Row
                 label="Current rank"
                 detail={member.rank?.name ?? "No rank"}

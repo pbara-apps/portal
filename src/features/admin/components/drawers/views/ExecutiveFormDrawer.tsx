@@ -16,6 +16,10 @@ import {
   errorToast,
   successToast,
 } from "@/components/shared/toast-notification";
+import {
+  ExecutiveMembershipField,
+  membershipFrom,
+} from "@/features/admin/components/executives/ExecutiveMembershipField";
 import { ImageUploadField } from "@/features/admin/components/shared/ImageUploadField";
 import { useGetChapters } from "@/lib/api/church";
 import { useCreateExecutive, useUpdateExecutive } from "@/lib/api/executive";
@@ -59,6 +63,8 @@ export function ExecutiveFormDrawer({
   onClose,
 }: ExecutiveFormDrawerProps) {
   const [form, setForm] = useState(toForm(initial));
+  const [membership, setMembership] = useState(() => membershipFrom(initial));
+  const [membershipError, setMembershipError] = useState<string>();
   const { data: offices = [], isLoading: officesLoading } = useGetOffices();
   const { data: chapters = [], isLoading: chaptersLoading } = useGetChapters();
   const { data: ranks = [], isLoading: ranksLoading } = useGetRanks();
@@ -67,7 +73,16 @@ export function ExecutiveFormDrawer({
 
   useEffect(() => {
     setForm(toForm(initial));
+    setMembership(membershipFrom(initial));
+    setMembershipError(undefined);
   }, [initial]);
+
+  // Members and chapters belong to a church: a new church clears the picks.
+  const changeChurch = (churchId: string) => {
+    update("church_id", churchId);
+    setMembership((m) => ({ ...m, memberId: null, chapterId: null }));
+    setMembershipError(undefined);
+  };
 
   const update = <K extends keyof typeof form>(
     key: K,
@@ -84,6 +99,7 @@ export function ExecutiveFormDrawer({
 
   const resetCreateForm = () => {
     setForm(toForm(undefined));
+    setMembership(membershipFrom(undefined));
   };
 
   const handleSave = async (options?: { closeAfterSave?: boolean }) => {
@@ -95,6 +111,10 @@ export function ExecutiveFormDrawer({
       !form.phone.trim()
     ) {
       errorToast("Please complete all required fields.", "Validation");
+      return;
+    }
+    if (membership.mode === "link" && !membership.memberId) {
+      setMembershipError("Pick the member record to link, or choose “New member record”.");
       return;
     }
 
@@ -111,6 +131,9 @@ export function ExecutiveFormDrawer({
       description: form.description.trim() || "—",
       image: form.image,
       title: form.title,
+      // null asks the API for the executive's own member record.
+      member_id: membership.mode === "link" ? membership.memberId : null,
+      chapter_id: membership.mode === "create" ? membership.chapterId : null,
     };
 
     try {
@@ -140,8 +163,8 @@ export function ExecutiveFormDrawer({
           {isCreate ? "Add New Executive" : "Edit Executive"}
         </h3>
         <p className="text-xs text-text-muted">
-          Assign office, chapter, rank, and contact details. Active executives
-          appear on the public site.
+          Assign office, church, membership, rank and contact details. Active
+          executives appear on the public site.
         </p>
       </SheetHeader>
 
@@ -187,15 +210,15 @@ export function ExecutiveFormDrawer({
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-text-dark">
-              Chapter <span className="text-rose-500">*</span>
+              Church <span className="text-rose-500">*</span>
             </label>
             <Select
               value={form.church_id || undefined}
-              onValueChange={(v) => update("church_id", v)}
+              onValueChange={changeChurch}
               disabled={chaptersLoading}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select chapter" />
+                <SelectValue placeholder="Select church" />
               </SelectTrigger>
               <SelectContent>
                 {chapterOptions.map((chapter) => (
@@ -207,6 +230,17 @@ export function ExecutiveFormDrawer({
             </Select>
           </div>
         </div>
+
+        <ExecutiveMembershipField
+          churchId={form.church_id || null}
+          executive={initial}
+          value={membership}
+          onChange={(next) => {
+            setMembership(next);
+            setMembershipError(undefined);
+          }}
+          error={membershipError}
+        />
 
         <div className="space-y-2">
           <label className="text-xs font-semibold text-text-dark">Rank</label>

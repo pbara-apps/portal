@@ -47,6 +47,16 @@ type RawExecutive = {
   image?: string | null;
   start_year: number;
   end_year?: number | null;
+  /** Linked member record (admin reads only). */
+  member?: {
+    _id?: string;
+    fullName?: string;
+    memberId?: string | null;
+    ranNumber?: string | null;
+    memberType?: string;
+    status?: string;
+    chapter?: { _id?: string; name?: string } | null;
+  } | string | null;
 };
 
 type RawOffice = {
@@ -112,6 +122,21 @@ export function mapExecutive(raw: RawExecutive): AdminExecutive {
     image: raw.image ?? null,
     startYear: raw.start_year,
     endYear: raw.end_year ?? null,
+    member: mapExecutiveMember(raw.member),
+  };
+}
+
+function mapExecutiveMember(member: RawExecutive["member"]): AdminExecutive["member"] {
+  if (!member || typeof member === "string" || !member._id) return null;
+  return {
+    id: member._id,
+    fullName: member.fullName ?? "",
+    memberNumber: member.memberId ?? null,
+    ranNumber: member.ranNumber ?? null,
+    isOwnRecord: member.memberType === "executive",
+    memberType: member.memberType ?? "ambassador",
+    status: member.status ?? "",
+    chapter: member.chapter?._id ? { id: member.chapter._id, name: member.chapter.name ?? "" } : null,
   };
 }
 

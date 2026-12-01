@@ -6,6 +6,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { useChapterMembers } from "../api/members";
 import { preventEnterSubmit } from "../lib/form-keys";
+import { isLeader } from "../lib/member-utils";
+import { primaryMemberNumber } from "../lib/ran-number";
 import type { PortalAccount } from "../types";
 import { MemberAvatar } from "./MemberAvatar";
 
@@ -53,14 +55,15 @@ export function OfficerDrawer({
   }, [open, current]);
 
   const eligible = useMemo(
-    () => members.filter((m) => m.status === "active" || m.status === "pending"),
+    // Counsellors and executives can't hold a chapter office.
+    () => members.filter((m) => !isLeader(m) && (m.status === "active" || m.status === "pending")),
     [members],
   );
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return eligible;
     return eligible.filter(
-      (m) => m.fullName.toLowerCase().includes(q) || (m.memberId ?? "").toLowerCase().includes(q),
+      (m) => [m.fullName, m.memberId, m.ranNumber].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
   }, [eligible, search]);
   const picked = eligible.find((m) => m.id === memberId);
@@ -126,7 +129,7 @@ export function OfficerDrawer({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-foreground">{m.fullName}</span>
                   <span className="block truncate text-[11px] text-muted">
-                    {m.memberId ?? "Awaiting approval"}
+                    {primaryMemberNumber(m, "Awaiting approval")}
                     {m.rank ? ` · ${m.rank.name}` : ""}
                   </span>
                 </span>

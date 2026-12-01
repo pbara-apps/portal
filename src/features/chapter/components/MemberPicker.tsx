@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { preventEnterSubmit } from "../lib/form-keys";
+import { primaryMemberNumber } from "../lib/ran-number";
 import type { PortalMember } from "../types";
 import { MemberAvatar } from "./MemberAvatar";
 import { MemberStatusBadge } from "./MemberStatusBadge";
@@ -37,7 +38,7 @@ export function MemberPicker({
     const q = search.trim().toLowerCase();
     if (!q) return members;
     return members.filter(
-      (m) => m.fullName.toLowerCase().includes(q) || (m.memberId ?? "").toLowerCase().includes(q),
+      (m) => [m.fullName, m.memberId, m.ranNumber].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
   }, [members, search]);
 
@@ -51,7 +52,7 @@ export function MemberPicker({
   return (
     <div className="space-y-2">
       <Input
-        placeholder="Search by name or member ID…"
+        placeholder="Search by name, RAN or member ID…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onKeyDown={preventEnterSubmit}
@@ -85,7 +86,7 @@ export function MemberPicker({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-text-dark">{m.fullName}</span>
                     <span className="block truncate text-xs text-text-muted">
-                      {[m.memberId ?? "Pending approval", m.rank?.name, showChapter ? m.chapter?.name : null]
+                      {[primaryMemberNumber(m, "Pending approval"), m.rank?.name, showChapter ? m.chapter?.name : null]
                         .filter(Boolean)
                         .join(" · ")}
                       {disabled ? ` · ${disabledReason}` : ""}

@@ -11,15 +11,26 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
+import { RanNumberField } from "@/features/chapter/components/RanNumberField";
 import { MemberStatusBadge } from "@/features/chapter/components/MemberStatusBadge";
 import { RankProgressLine } from "@/features/chapter/components/RankProgressLine";
 import { ageFrom, ageWarning, formatDate, toDateInput } from "@/features/chapter/lib/member-utils";
+import { memberNumbers, normalizeRanNumber, ranConflictMessage } from "@/features/chapter/lib/ran-number";
+import { useRanConflicts } from "@/features/chapter/lib/useRanConflicts";
 import type { PortalMember, PortalRank } from "@/features/chapter/types";
-import { useAdminMember, useAdminSetMemberStatus, useAdminUpdateMember } from "@/lib/api/chapter-admin";
+import { adminRanChecker, useAdminMember, useAdminSetMemberStatus, useAdminUpdateMember } from "@/lib/api/chapter-admin";
 import { useGetRanks } from "@/lib/api/rank";
 import { downloadMembershipCard } from "@/lib/members/membership-card";
 
-type Form = { fullName: string; dateOfBirth: string; rankId: string; phone: string; guardianName: string; guardianPhone: string };
+type Form = {
+  fullName: string;
+  dateOfBirth: string;
+  rankId: string;
+  phone: string;
+  guardianName: string;
+  guardianPhone: string;
+  ranNumber: string;
+};
 
 function CorrectDetailsForm({
   member,
@@ -38,8 +49,11 @@ function CorrectDetailsForm({
     phone: member.phone ?? "",
     guardianName: member.guardianName ?? "",
     guardianPhone: member.guardianPhone ?? "",
+    ranNumber: member.ranNumber ?? "",
   });
   const [nameError, setNameError] = useState("");
+  const ran = useRanConflicts(adminRanChecker, [form.ranNumber], member.id);
+  const ranConflict = ran.conflictFor(form.ranNumber);
   const set = (field: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
   const save = async () => {
@@ -47,13 +61,16 @@ function CorrectDetailsForm({
       setNameError("Enter the member's full name (at least 3 characters).");
       return;
     }
+    if (ranConflict) return;
     try {
       await update.mutateAsync({
         id: member.id,
         body: {
           fullName: form.fullName.trim(),
           dateOfBirth: form.dateOfBirth || null,
-          rankId: form.rankId,
+          // Leaders may have no rank; an empty one isn't sent.
+          ...(form.rankId ? { rankId: form.rankId } : {}),
+          ranNumber: normalizeRanNumber(form.ranNumber),
           phone: form.phone || null,
           guardianName: form.guardianName || null,
           guardianPhone: form.guardianPhone || null,
@@ -69,7 +86,7 @@ function CorrectDetailsForm({
   return (
     <FormDrawerContent
       title="Correct member details"
-      description={`${member.fullName} · ${member.memberId ?? "No member ID"}`}
+      description={`${member.fullName} · ${memberNumbers(member).primary ?? "No member ID"}`}
       onSubmit={save}
       onCancel={onDone}
       cancelLabel="Back"
@@ -102,6 +119,13 @@ function CorrectDetailsForm({
           </SelectContent>
         </Select>
       </div>
+      <RanNumberField
+        value={form.ranNumber}
+        onChange={(v) => setForm((f) => ({ ...f, ranNumber: v }))}
+        error={ranConflict ? ranConflictMessage(ranConflict) : undefined}
+        checking={ran.checking}
+        hint="From the Royal Ambassadors of Nigeria portal. It replaces the association ID as the member's main ID."
+      />
       <Input label="Phone" type="tel" value={form.phone} onChange={set("phone")} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Input label="Parent / guardian name" value={form.guardianName} onChange={set("guardianName")} />
@@ -179,7 +203,9 @@ export function AdminMemberDrawer({
           ) : (
             <DetailDrawerContent
               title={member.fullName}
-              description={[member.memberId ?? "No member ID", member.chapter?.name, member.church?.name].filter(Boolean).join(" · ")}
+              description={[memberNumbers(member).primary ?? "No member ID", member.chapter?.name, member.church?.name]
+                .filter(Boolean)
+                .join(" · ")}
               media={<MemberAvatar photo={member.photo} name={member.fullName} size={56} />}
               badges={<MemberStatusBadge member={member} />}
               footer={
@@ -225,6 +251,12 @@ export function AdminMemberDrawer({
 
               <DetailSection title="Details">
                 <DetailList>
+                  <DetailItem label="RAN member ID">
+                    {member.ranNumber ? <span className="font-mono">{member.ranNumber}</span> : null}
+                  </DetailItem>
+                  <DetailItem label="Association ID">
+                    {member.memberId ? <span className="font-mono">{member.memberId}</span> : null}
+                  </DetailItem>
                   <DetailItem label="Date of birth">{member.dateOfBirth ? formatDate(member.dateOfBirth) : null}</DetailItem>
                   <DetailItem label="Age">{ageFrom(member.dateOfBirth)}</DetailItem>
                   <DetailItem label="Rank">{member.rank?.name}</DetailItem>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { mapMember, type RawMember } from "@/features/chapter/lib/mappers";
-import type { CredentialDelivery, MemberPayload } from "@/features/chapter/types";
+import type { CredentialDelivery, MemberPayload, MemberType } from "@/features/chapter/types";
+import type { RanChecker, RanConflict } from "@/features/chapter/lib/ran-number";
 import type {
   AdminChapterRow,
   ChapterRequest,
@@ -42,13 +43,22 @@ export const useAssignCounsellor = () => {
     mutationFn: async ({
       churchId,
       ...body
-    }: { churchId: string; name: string; email: string; phone: string; photo?: string | null }) => {
+    }: {
+      churchId: string;
+      name: string;
+      email: string;
+      phone: string;
+      photo?: string | null;
+      /** Chapter the counsellor counts in. Empty → the church's default chapter. */
+      chapterId?: string | null;
+    }) => {
       const res = await http.put(`/chapter-admin/churches/${churchId}/counsellor`, body);
       return res.data as CredentialDelivery & { account: CounsellorAccount; replaced: boolean };
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: chapterAdminKeys.counsellor(vars.churchId) });
       qc.invalidateQueries({ queryKey: ["chapters"] });
+      qc.invalidateQueries({ queryKey: ["chapter-admin", "members"] });
     },
   });
 };
@@ -129,11 +139,12 @@ export const useRequestMemberChanges = () =>
 type RawRef = { _id?: string; name?: string; email?: string } | null | undefined;
 const toRef = (r: RawRef) => (r && r._id ? { id: r._id, name: r.name ?? "" } : null);
 
-export const useAdminChapters = () =>
+/** Active chapters, optionally of one church. */
+export const useAdminChapters = (churchId?: string | null) =>
   useQuery({
-    queryKey: ["chapter-admin", "chapters"],
+    queryKey: ["chapter-admin", "chapters", churchId ?? "all"],
     queryFn: async () => {
-      const res = await http.get("/chapter-admin/chapters");
+      const res = await http.get("/chapter-admin/chapters", { params: churchId ? { churchId } : undefined });
       type Raw = Omit<AdminChapterRow, "church"> & { church: RawRef };
       return ((res.data ?? []) as Raw[]).map((c): AdminChapterRow => ({ ...c, church: toRef(c.church) }));
     },
@@ -148,6 +159,7 @@ export const useChapterRequests = (status: "pending" | "rejected") =>
         _id: string;
         fullName: string;
         memberId?: string | null;
+        ranNumber?: string | null;
         photo?: string | null;
         status: string;
         chapter?: RawRef;
@@ -178,6 +190,7 @@ export const useChapterRequests = (status: "pending" | "rejected") =>
             id: m._id,
             fullName: m.fullName,
             memberId: m.memberId ?? null,
+            ranNumber: m.ranNumber ?? null,
             photo: m.photo ?? null,
             status: m.status,
             chapterName: m.chapter?.name ?? null,
@@ -223,7 +236,7 @@ export type AdminMemberQuery = {
   chapterId?: string;
   rankId?: string;
   status?: "active" | "inactive" | "transferred";
-  memberType?: "ambassador" | "counsellor";
+  memberType?: MemberType;
   page?: number;
   limit?: number;
 };
@@ -278,6 +291,13 @@ export const useAdminUploadMemberPhoto = () =>
       return (res.data as { url: string }).url;
     },
   });
+
+/** Which RAN numbers are taken, and by whom. */
+export const adminRanChecker: RanChecker = {
+  scope: "admin",
+  check: async (ranNumbers, excludeId) =>
+    ((await http.post("/chapter-admin/members/ran-check", { ranNumbers, excludeId })).data ?? []) as RanConflict[],
+};
 
 export const useAdminUpdateMember = () =>
   useChapterRequestMutation(({ id, body }: { id: string; body: Partial<MemberPayload> }) =>

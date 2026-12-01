@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { MemberPayload, PortalRank } from "../types";
+import { isValidRanNumber, normalizeRanNumber } from "./ran-number";
 
 /**
  * Excel template and import for adding members in bulk.
@@ -19,6 +20,8 @@ export interface DraftMember {
   phone: string;
   guardianName: string;
   guardianPhone: string;
+  /** Full RAN number ("RAN/NAT-0012") or "". */
+  ranNumber: string;
   photo: string | null;
   /** Problems found while importing that the user should fix (e.g. unknown rank). */
   importIssues: string[];
@@ -32,6 +35,7 @@ export const TEMPLATE_COLUMNS = [
   "Phone",
   "Parent/Guardian Name",
   "Parent/Guardian Phone",
+  "RAN Member ID",
 ] as const;
 
 /** Maximum members per submission (matches the API limit). */
@@ -46,13 +50,23 @@ export const newDraft = (partial: Partial<DraftMember> = {}): DraftMember => ({
   phone: "",
   guardianName: "",
   guardianPhone: "",
+  ranNumber: "",
   photo: null,
   importIssues: [],
   ...partial,
 });
 
 export function isBlankDraft(d: DraftMember) {
-  return !d.fullName.trim() && !d.rankId && !d.dateOfBirth && !d.phone && !d.guardianName && !d.guardianPhone && !d.photo;
+  return (
+    !d.fullName.trim() &&
+    !d.rankId &&
+    !d.dateOfBirth &&
+    !d.phone &&
+    !d.guardianName &&
+    !d.guardianPhone &&
+    !d.ranNumber &&
+    !d.photo
+  );
 }
 
 /** Problems that stop a row from being submitted. */
@@ -73,6 +87,7 @@ export function draftToPayload(d: DraftMember): MemberPayload {
     phone: d.phone.trim() || null,
     guardianName: d.guardianName.trim() || null,
     guardianPhone: d.guardianPhone.trim() || null,
+    ranNumber: normalizeRanNumber(d.ranNumber),
   };
 }
 
@@ -80,7 +95,15 @@ export function draftToPayload(d: DraftMember): MemberPayload {
 export function downloadMemberTemplate(ranks: PortalRank[]) {
   const members = XLSX.utils.aoa_to_sheet([
     [...TEMPLATE_COLUMNS],
-    ["Tunde Adewale", ranks[0]?.name ?? "Candidate", "2014-03-12", "08012345678", "Mr. Adewale", "08098765432"],
+    [
+      "Tunde Adewale",
+      ranks[0]?.name ?? "Candidate",
+      "2014-03-12",
+      "08012345678",
+      "Mr. Adewale",
+      "08098765432",
+      "RAN/NAT-0012",
+    ],
   ]);
   members["!cols"] = TEMPLATE_COLUMNS.map(() => ({ wch: 26 }));
 
@@ -111,6 +134,9 @@ const HEADER_FIELDS: [prefix: string, field: keyof DraftMember][] = [
   ["parentguardianphone", "guardianPhone"],
   ["guardianphone", "guardianPhone"],
   ["phone", "phone"],
+  ["ranmemberid", "ranNumber"],
+  ["rannumber", "ranNumber"],
+  ["ranid", "ranNumber"],
 ];
 
 function fieldForHeader(header: string): keyof DraftMember | null {
@@ -157,6 +183,7 @@ export async function readMemberWorkbook(file: File, ranks: PortalRank[]): Promi
     const draft = newDraft();
     let rankText = "";
     let dateCell: unknown = "";
+    let ranCell: unknown = "";
     // Some sheets name the column "Participant"; used only when Full Name is empty.
     let participantName = "";
 
@@ -168,6 +195,7 @@ export async function readMemberWorkbook(file: File, ranks: PortalRank[]): Promi
       const field = fieldForHeader(header);
       if (field === "rankId") rankText = String(value).trim();
       else if (field === "dateOfBirth") dateCell = value;
+      else if (field === "ranNumber") ranCell = value;
       else if (field) (draft[field] as string) = String(value).trim();
     }
     if (!draft.fullName) draft.fullName = participantName;
@@ -179,6 +207,20 @@ export async function readMemberWorkbook(file: File, ranks: PortalRank[]): Promi
     const date = readDate(dateCell);
     if (date === null) draft.importIssues.push(`Date of birth "${String(dateCell)}" not recognised`);
     else draft.dateOfBirth = date;
+
+    // Leading zeros are part of a RAN number. Excel drops them from number
+    // cells ("0012" → 12), so those are kept but flagged for checking.
+    const ranText = String(ranCell).trim();
+    if (ranText) {
+      if (!isValidRanNumber(ranText)) {
+        draft.importIssues.push(`RAN number "${ranText}" not recognised — enter the digits after RAN/NAT-`);
+      } else {
+        draft.ranNumber = normalizeRanNumber(ranText)!;
+        if (typeof ranCell === "number") {
+          draft.importIssues.push(`Check RAN number ${draft.ranNumber}: Excel may have dropped leading zeros`);
+        }
+      }
+    }
 
     const isExample = draft.fullName === "Tunde Adewale" && draft.phone === "08012345678";
     if (!isBlankDraft(draft) && !isExample) drafts.push(draft);

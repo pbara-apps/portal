@@ -19,6 +19,18 @@ export interface AdminExecutive {
   image?: string | null;
   startYear: number;
   endYear?: number | null;
+  /** The executive's member record, which places them in a chapter of their church. */
+  member: {
+    id: string;
+    fullName: string;
+    memberNumber: string | null;
+    ranNumber: string | null;
+    /** True for the executive member record created for them; false for a linked ambassador/counsellor. */
+    isOwnRecord: boolean;
+    memberType: string;
+    status: string;
+    chapter: { id: string; name: string } | null;
+  } | null;
 }
 
 export interface AdminOffice {
@@ -84,6 +96,10 @@ export interface ExecutiveFormPayload {
   description: string;
   image?: string | null;
   title?: string;
+  /** Existing member record to link. Empty → the API creates one for them. */
+  member_id?: string | null;
+  /** Chapter for the created member record. Empty → the church's default chapter. */
+  chapter_id?: string | null;
 }
 
 export interface OfficeFormPayload {

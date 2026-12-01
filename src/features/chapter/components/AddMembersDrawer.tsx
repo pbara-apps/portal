@@ -29,10 +29,12 @@ import {
   isBlankDraft,
 } from "../lib/member-excel";
 import { ageFrom, ageWarning } from "../lib/member-utils";
+import type { RanChecker } from "../lib/ran-number";
 import { type MemberDrafts, useMemberDrafts } from "../lib/useMemberDrafts";
 import type { MemberPayload, PortalRank } from "../types";
 import { MemberAvatar } from "./MemberAvatar";
 import { type PhotoUploader, PhotoUploadField } from "./PhotoUploadField";
+import { RanNumberField } from "./RanNumberField";
 
 type Mode = "type" | "import";
 
@@ -52,6 +54,8 @@ const hasOptionalDetails = (row: DraftMember) =>
  *   show a one-line summary with a "Ready" / "Needs…" status.
  * - Enter in a field moves on to the next member (adding one if needed).
  * - New members start with the rank used last.
+ * - RAN numbers are checked as they're typed; one that is repeated or
+ *   already registered holds the submission until it's fixed.
  * - An Excel import fills the same cards so they can be checked first.
  * - Closing with unsaved members asks before discarding them.
  */
@@ -65,6 +69,7 @@ export function AddMembersDrawer({
   save,
   saving,
   photoUploader,
+  ranChecker,
 }: {
   open: boolean;
   onClose: () => void;
@@ -79,9 +84,11 @@ export function AddMembersDrawer({
   save: (chapterId: string, members: MemberPayload[]) => Promise<unknown>;
   saving: boolean;
   photoUploader?: PhotoUploader;
+  /** Live RAN number check with the right session (chapter or admin). */
+  ranChecker: RanChecker;
 }) {
   const { data: ranks = [] } = useRanks();
-  const drafts = useMemberDrafts(ranks);
+  const drafts = useMemberDrafts(ranks, ranChecker);
   const [mode, setMode] = useState<Mode>("type");
   const [openKey, setOpenKey] = useState<string | null>(() => drafts.rows[0]?.key ?? null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -261,8 +268,9 @@ function FooterSummary({ ready, needsWork }: { ready: number; needsWork: number 
 }
 
 /** Short status for a member card's summary line. */
-function rowStatus(row: DraftMember): { label: string; tone: "ready" | "warn" | "empty" } {
+function rowStatus(row: DraftMember, ranIssue?: string): { label: string; tone: "ready" | "warn" | "empty" } {
   if (isBlankDraft(row)) return { label: "Not started", tone: "empty" };
+  if (ranIssue) return { label: "RAN number taken", tone: "warn" };
   const errors = draftErrors(row);
   if (errors.length > 0) {
     const missing = [row.fullName.trim().length < 3 && "name", !row.rankId && "rank"].filter(Boolean);
@@ -305,11 +313,13 @@ function DraftCard({
   const rank = ranks.find((r) => r.id === row.rankId);
   const age = ageFrom(row.dateOfBirth);
   const warning = ageWarning(row.dateOfBirth, rank);
-  const status = rowStatus(row);
+  const ranIssue = drafts.ranIssueFor(row.key);
+  const status = rowStatus(row, ranIssue);
   const set = (patch: Partial<DraftMember>) => drafts.updateRow(row.key, patch);
   const bodyId = `${row.key}-fields`;
-  const summary = [rank?.name, age !== null ? `${age} yrs` : null].filter(Boolean).join(" · ");
-  const flagged = status.tone === "warn" && (showErrors || row.importIssues.length > 0);
+  const summary = [row.ranNumber, rank?.name, age !== null ? `${age} yrs` : null].filter(Boolean).join(" · ");
+  // A taken RAN number is flagged straight away, not only after a submit attempt.
+  const flagged = status.tone === "warn" && (showErrors || row.importIssues.length > 0 || Boolean(ranIssue));
 
   const nameError = showErrors && row.fullName.trim().length < 3 ? "Enter the full name (at least 3 letters)" : undefined;
   const rankError = showErrors && !row.rankId ? "Choose a rank" : undefined;
@@ -420,6 +430,13 @@ function DraftCard({
               ) : null}
             </div>
           </div>
+
+          <RanNumberField
+            value={row.ranNumber}
+            onChange={(v) => set({ ranNumber: v })}
+            error={ranIssue}
+            checking={drafts.ranChecking}
+          />
 
           <div className="rounded-lg bg-surface-secondary/60">
             <button

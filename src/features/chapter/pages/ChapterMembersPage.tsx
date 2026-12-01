@@ -28,16 +28,19 @@ import { ChapterAddMembersDrawer } from "../components/ChapterAddMembersDrawer";
 import { ChapterMemberDrawer } from "../components/ChapterMemberDrawer";
 import { ChapterSwitcher } from "../components/ChapterSwitcher";
 import { MemberAvatar } from "../components/MemberAvatar";
+import { MemberNumber } from "../components/MemberNumber";
 import { MemberStatusBadge } from "../components/MemberStatusBadge";
-import { ageFrom } from "../lib/member-utils";
+import { ageFrom, leaderLabel } from "../lib/member-utils";
 import { useActiveChapterId } from "../store/useChapterSession";
 import type { PortalMember } from "../types";
 
 /** Downloads the members currently shown as an Excel file. */
 function exportRoster(members: PortalMember[]) {
   const rows = members.map((m) => ({
-    "Member ID": m.memberId ?? "Pending",
+    "RAN Member ID": m.ranNumber ?? "",
+    "Association ID": m.memberId ?? "Pending",
     "Full Name": m.fullName,
+    Role: leaderLabel(m) ?? "Ambassador",
     Rank: m.rank?.name ?? "",
     Chapter: m.chapter?.name ?? "",
     "Date of Birth": m.dateOfBirth ? m.dateOfBirth.slice(0, 10) : "",
@@ -50,6 +53,19 @@ function exportRoster(members: PortalMember[]) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), "Members");
   XLSX.writeFile(book, `chapter-members-${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+/** Rank, with a role tag for counsellors and executives (who may have no rank). */
+function RankCell({ member }: { member: PortalMember }) {
+  const leader = leaderLabel(member);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {member.rank?.name ?? (leader ? null : "—")}
+      {leader ? (
+        <span className="rounded-full bg-primary/[0.07] px-2 py-0.5 text-[11px] font-semibold text-primary">{leader}</span>
+      ) : null}
+    </span>
+  );
 }
 
 const TABS: { view: MemberView; label: string }[] = [
@@ -209,11 +225,13 @@ export default function ChapterMembersPage() {
                         <MemberAvatar photo={m.photo} name={m.fullName} size={36} />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold text-primary">{m.fullName}</p>
-                          <p className="text-xs text-text-muted">{m.memberId ?? "No ID yet"}</p>
+                          <MemberNumber member={m} fallback="No ID yet" className="block truncate" />
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm">{m.rank?.name ?? "—"}</TableCell>
+                    <TableCell className="text-sm">
+                      <RankCell member={m} />
+                    </TableCell>
                     {showChapterColumn && <TableCell className="text-sm">{m.chapter?.name ?? "—"}</TableCell>}
                     <TableCell className="text-sm">{ageFrom(m.dateOfBirth) ?? "—"}</TableCell>
                     <TableCell>

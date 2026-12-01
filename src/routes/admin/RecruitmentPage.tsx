@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { BulkActionBar } from "@/features/admin/components/shared/BulkActionBar";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
 import { ageFrom, ageWarning, formatDate } from "@/features/chapter/lib/member-utils";
+import { primaryMemberNumber } from "@/features/chapter/lib/ran-number";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import {
   useApproveMembers,
@@ -54,7 +55,7 @@ function DuplicateLine({ match, onSamePerson }: { match: DuplicateMatch; onSameP
         <MemberAvatar photo={match.photo} name={match.fullName} size={24} />
         <span className="min-w-0">
           <strong className="font-semibold">{match.fullName}</strong>
-          {match.memberId ? ` (${match.memberId})` : ""}: {match.strength === "strong" ? "same name and date of birth" : "same name"} · {where} ·{" "}
+          {primaryMemberNumber(match) ? ` (${primaryMemberNumber(match)})` : ""}: {match.strength === "strong" ? "same name and date of birth" : "same name"} · {where} ·{" "}
           {match.status === "active" ? "approved member" : match.status}
         </span>
       </span>
@@ -212,6 +213,7 @@ export default function RecruitmentPage() {
                 {r.fullName}
                 {r.changesRequested ? <Badge variant="warning">Waiting on chapter</Badge> : null}
               </p>
+              {r.ranNumber ? <p className="font-mono text-xs text-muted">{r.ranNumber}</p> : null}
               <p className="text-sm text-muted">
                 {r.rank?.name ?? "No rank"} · {r.dateOfBirth ? `${formatDate(r.dateOfBirth)} (age ${age})` : "No date of birth"}
               </p>
@@ -516,7 +518,11 @@ export default function RecruitmentPage() {
           mergeTarget
             ? `This new entry is removed${
                 mergeTarget.match.sameChapter ? "" : ` and ${mergeTarget.match.fullName} moves to ${mergeTarget.request.chapter?.name}`
-              }. They keep member ID ${mergeTarget.match.memberId}.`
+              }. They keep member ID ${primaryMemberNumber(mergeTarget.match)}.${
+                mergeTarget.request.ranNumber && !mergeTarget.match.ranNumber
+                  ? ` The RAN number ${mergeTarget.request.ranNumber} from this entry is added to their record.`
+                  : ""
+              }`
             : ""
         }
         tone="accent"

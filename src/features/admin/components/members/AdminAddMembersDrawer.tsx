@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AddMembersDrawer } from "@/features/chapter/components/AddMembersDrawer";
-import { useAdminAddMembers, useAdminChapters, useAdminUploadMemberPhoto } from "@/lib/api/chapter-admin";
+import { adminRanChecker, useAdminAddMembers, useAdminChapters, useAdminUploadMemberPhoto } from "@/lib/api/chapter-admin";
 
 /**
  * Admin "Add members" drawer (super admins and admins): pick a church and
@@ -92,6 +92,7 @@ export function AdminAddMembersDrawer({
       save={(id, members) => addMembers.mutateAsync({ chapterId: id, members })}
       saving={addMembers.isPending}
       photoUploader={photoUploader}
+      ranChecker={adminRanChecker}
     />
   );
 }

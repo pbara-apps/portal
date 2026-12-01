@@ -40,11 +40,19 @@ export interface RankProgressEntry {
 
 export type MemberStatus = "pending" | "active" | "rejected" | "transferred" | "inactive";
 
+export type MemberType = "ambassador" | "counsellor" | "executive";
+
 export interface PortalMember {
   id: string;
-  /** "counsellor" for a church counsellor's member record (no chapter or rank). */
-  memberType: "ambassador" | "counsellor";
+  /**
+   * "counsellor" / "executive": a leader's member record. Leaders count in
+   * their chapter but are managed by the association (rank optional).
+   */
+  memberType: MemberType;
+  /** The association's member ID (PBARA-000123), given on approval. */
   memberId: string | null;
+  /** Royal Ambassadors of Nigeria member ID (RAN/NAT-0012). Shown first when set. */
+  ranNumber: string | null;
   fullName: string;
   dateOfBirth: string | null;
   photo: string | null;
@@ -75,6 +83,7 @@ export interface MemberPayload {
   phone?: string | null;
   guardianName?: string | null;
   guardianPhone?: string | null;
+  ranNumber?: string | null;
 }
 
 export interface PortalDashboard {
@@ -85,7 +94,7 @@ export interface PortalDashboard {
     rejected: number;
   };
   byRank: { rankId: string; name: string; order: number | null; count: number }[];
-  birthdays: { id: string; fullName: string; dateOfBirth: string; photo: string | null; memberId: string | null }[];
+  birthdays: { id: string; fullName: string; dateOfBirth: string; photo: string | null; memberId: string | null; ranNumber?: string | null }[];
 }
 
 export interface PortalAccount {

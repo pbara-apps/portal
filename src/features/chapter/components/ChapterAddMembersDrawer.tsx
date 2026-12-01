@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAddMembers } from "../api/members";
+import { chapterRanChecker, useAddMembers } from "../api/members";
 import { useChapterSession, useWorkingChapter } from "../store/useChapterSession";
 import { AddMembersDrawer } from "./AddMembersDrawer";
 import { ChapterField } from "./ChapterField";
@@ -40,6 +40,7 @@ export function ChapterAddMembersDrawer({
         onSaved?.();
       }}
       saving={addMembers.isPending}
+      ranChecker={chapterRanChecker}
     />
   );
 }

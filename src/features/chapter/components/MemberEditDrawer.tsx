@@ -3,10 +3,14 @@ import { FormDrawer } from "@/components/shared/FormDrawer";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRanks, useUpdateMember } from "../api/members";
+import { chapterRanChecker, useRanks, useUpdateMember } from "../api/members";
 import { ageWarning, toDateInput } from "../lib/member-utils";
+import { normalizeRanNumber, ranConflictMessage } from "../lib/ran-number";
+import { useRanConflicts } from "../lib/useRanConflicts";
 import type { MemberPayload, PortalMember } from "../types";
+import { MemberNumber } from "./MemberNumber";
 import { PhotoUploadField } from "./PhotoUploadField";
+import { RanNumberField } from "./RanNumberField";
 
 type FormState = {
   [K in Exclude<keyof MemberPayload, "photo">]-?: string;
@@ -21,12 +25,14 @@ function toForm(member: PortalMember): FormState {
     phone: member.phone ?? "",
     guardianName: member.guardianName ?? "",
     guardianPhone: member.guardianPhone ?? "",
+    ranNumber: member.ranNumber ?? "",
   };
 }
 
 /**
  * Edit one member.
- * - Approved members: name and date of birth are locked.
+ * - Approved members: name and date of birth are locked, and so is a RAN
+ *   number already on record (only the association can change it).
  * - Rejected / "changes requested" members: saving resubmits them for approval.
  */
 export function MemberEditDrawer({ member, open, onClose }: { member: PortalMember; open: boolean; onClose: () => void }) {
@@ -42,6 +48,9 @@ export function MemberEditDrawer({ member, open, onClose }: { member: PortalMemb
   }, [open, member]);
 
   const isActive = member.status === "active";
+  const ranLocked = isActive && Boolean(member.ranNumber);
+  const ran = useRanConflicts(chapterRanChecker, [ranLocked ? null : form.ranNumber], member.id);
+  const ranConflict = ranLocked ? undefined : ran.conflictFor(form.ranNumber);
   const resubmits = member.status === "rejected" || member.changesRequested;
   const warning = ageWarning(form.dateOfBirth, ranks.find((r) => r.id === form.rankId));
   const set = (key: keyof FormState, value: string | null) => setForm((f) => ({ ...f, [key]: value }));
@@ -50,7 +59,7 @@ export function MemberEditDrawer({ member, open, onClose }: { member: PortalMemb
 
   const handleSave = async () => {
     setShowErrors(true);
-    if (form.fullName.trim().length < 3 || !form.rankId) return;
+    if (form.fullName.trim().length < 3 || !form.rankId || ranConflict) return;
     try {
       await updateMember.mutateAsync({
         id: member.id,
@@ -62,6 +71,7 @@ export function MemberEditDrawer({ member, open, onClose }: { member: PortalMemb
           phone: form.phone || null,
           guardianName: form.guardianName || null,
           guardianPhone: form.guardianPhone || null,
+          ...(ranLocked ? {} : { ranNumber: normalizeRanNumber(form.ranNumber) }),
         },
       });
       successToast(resubmits ? "Member resubmitted for approval." : "Member updated.");
@@ -76,10 +86,10 @@ export function MemberEditDrawer({ member, open, onClose }: { member: PortalMemb
       open={open}
       title={`Edit ${member.fullName}`}
       description={
-        <>
-          {member.memberId ? `Member ID ${member.memberId}` : "No member ID yet — given on approval."}
-          {member.chapter ? ` · ${member.chapter.name}` : ""}
-        </>
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <MemberNumber member={member} fallback="No member ID yet — given on approval." />
+          {member.chapter ? <span>· {member.chapter.name}</span> : null}
+        </span>
       }
       onSubmit={handleSave}
       onCancel={onClose}
@@ -126,6 +136,15 @@ export function MemberEditDrawer({ member, open, onClose }: { member: PortalMemb
           {warning ? <p className="mt-1 text-xs text-warning">{warning}</p> : null}
         </div>
       </div>
+      <RanNumberField
+        value={form.ranNumber}
+        onChange={(v) => set("ranNumber", v)}
+        error={ranConflict ? ranConflictMessage(ranConflict) : undefined}
+        checking={ran.checking}
+        lockedReason={
+          ranLocked ? "The RAN number can't be changed after approval. Contact the association if it is wrong." : undefined
+        }
+      />
       <Input label="Phone" type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Input label="Parent / guardian name" value={form.guardianName} onChange={(e) => set("guardianName", e.target.value)} />

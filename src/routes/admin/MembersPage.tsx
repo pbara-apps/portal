@@ -13,7 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AdminAddMembersDrawer } from "@/features/admin/components/members/AdminAddMembersDrawer";
 import { AdminMemberDrawer } from "@/features/admin/components/members/AdminMemberDrawer";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
-import { ageFrom, formatDate } from "@/features/chapter/lib/member-utils";
+import { MemberNumber } from "@/features/chapter/components/MemberNumber";
+import { ageFrom, formatDate, leaderLabel } from "@/features/chapter/lib/member-utils";
 import type { PortalMember } from "@/features/chapter/types";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { type AdminMemberQuery, fetchAllMembers, useAdminChapters, useAdminMembers } from "@/lib/api/chapter-admin";
@@ -23,7 +24,7 @@ import { canManageCounsellors } from "@/types/user";
 
 const PAGE_SIZE = 25;
 type StatusFilter = NonNullable<AdminMemberQuery["status"]>;
-type MemberType = "all" | "ambassador" | "counsellor";
+type MemberTypeFilter = "all" | PortalMember["memberType"];
 
 const STATUS_TABS: { id: StatusFilter; label: string }[] = [
   { id: "active", label: "Active" },
@@ -34,9 +35,10 @@ const STATUS_TABS: { id: StatusFilter; label: string }[] = [
 /** Builds and downloads an Excel file of the given members. */
 function exportMembers(members: PortalMember[]) {
   const rows = members.map((m) => ({
-    "Member ID": m.memberId ?? "",
+    "RAN Member ID": m.ranNumber ?? "",
+    "Association ID": m.memberId ?? "",
     "Full Name": m.fullName,
-    Type: m.memberType === "counsellor" ? "Counsellor" : "Ambassador",
+    Type: leaderLabel(m) ?? "Ambassador",
     Rank: m.rank?.name ?? "",
     Chapter: m.chapter?.name ?? "",
     Church: m.church?.name ?? "",
@@ -61,14 +63,23 @@ function MemberName({ member }: { member: PortalMember }) {
       <MemberAvatar photo={member.photo} name={member.fullName} size={34} />
       <div className="min-w-0">
         <p className="truncate font-medium text-foreground">{member.fullName}</p>
-        <p className="truncate text-xs text-muted">{member.memberId ?? "No member ID"}</p>
+        <MemberNumber member={member} className="block truncate" />
       </div>
     </div>
   );
 }
 
-const rankCell = (m: PortalMember) =>
-  m.memberType === "counsellor" ? <Badge variant="warning">Counsellor</Badge> : (m.rank?.name ?? "—");
+/** Rank, with a role badge for counsellors and executives (whose rank is optional). */
+const rankCell = (m: PortalMember) => {
+  const leader = leaderLabel(m);
+  if (!leader) return m.rank?.name ?? "—";
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {m.rank?.name ?? null}
+      <Badge variant="warning">{leader}</Badge>
+    </span>
+  );
+};
 
 const COLUMNS: DataTableColumn<PortalMember>[] = [
   { id: "name", header: "Member", isRowHeader: true, cell: (m) => <MemberName member={m} /> },
@@ -76,7 +87,7 @@ const COLUMNS: DataTableColumn<PortalMember>[] = [
   {
     id: "chapter",
     header: "Chapter",
-    cell: (m) => m.chapter?.name ?? (m.memberType === "counsellor" ? "Whole church" : "—"),
+    cell: (m) => m.chapter?.name ?? "—",
   },
   { id: "church", header: "Church", hideBelow: "lg", cell: (m) => m.church?.name ?? "—" },
   { id: "age", header: "Age", align: "end", className: "w-16", cell: (m) => <span className="tabular-nums">{ageFrom(m.dateOfBirth) ?? "—"}</span> },
@@ -101,7 +112,7 @@ export default function MembersPage() {
   const [churchId, setChurchId] = useState("all");
   const [chapterId, setChapterId] = useState("all");
   const [rankId, setRankId] = useState("all");
-  const [memberType, setMemberType] = useState<MemberType>("all");
+  const [memberType, setMemberType] = useState<MemberTypeFilter>("all");
   const [status, setStatus] = useState<StatusFilter>("active");
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -167,7 +178,7 @@ export default function MembersPage() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Members"
-        description="Every approved member of the association (ambassadors and church counsellors), across all churches and chapters."
+        description="Every approved member of the association (ambassadors, church counsellors and executives), across all churches and chapters."
         actions={
           <>
             <Button type="button" variant="outline" onClick={handleExport} loading={exporting}>
@@ -192,7 +203,7 @@ export default function MembersPage() {
 
       <div className="space-y-3">
         <TableToolbar
-          search={{ value: search, onChange: setSearch, placeholder: "Search name or member ID…" }}
+          search={{ value: search, onChange: setSearch, placeholder: "Search name, RAN or member ID…" }}
           filters={
             <>
               <Select
@@ -240,7 +251,7 @@ export default function MembersPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={memberType} onValueChange={(v) => setMemberType(v as MemberType)}>
+              <Select value={memberType} onValueChange={(v) => setMemberType(v as MemberTypeFilter)}>
                 <SelectTrigger aria-label="Member type">
                   <SelectValue />
                 </SelectTrigger>
@@ -248,6 +259,7 @@ export default function MembersPage() {
                   <SelectItem value="all">All members</SelectItem>
                   <SelectItem value="ambassador">Ambassadors</SelectItem>
                   <SelectItem value="counsellor">Counsellors</SelectItem>
+                  <SelectItem value="executive">Executives</SelectItem>
                 </SelectContent>
               </Select>
             </>
@@ -268,7 +280,7 @@ export default function MembersPage() {
             <div className="space-y-1.5">
               <MemberName member={m} />
               <p className="pl-[46px] text-xs text-muted">
-                {[m.memberType === "counsellor" ? "Counsellor" : m.rank?.name, m.chapter?.name, m.church?.name]
+                {[leaderLabel(m) ?? m.rank?.name, m.chapter?.name, m.church?.name]
                   .filter(Boolean)
                   .join(" · ")}
               </p>

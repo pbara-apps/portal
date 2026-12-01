@@ -12,13 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ImageUploadField } from "@/features/admin/components/shared/ImageUploadField";
+import { LeaderChapterSelect } from "@/features/admin/components/shared/LeaderChapterSelect";
 import type { CredentialDelivery } from "@/features/chapter/types";
 import { initials } from "@/components/layout/types";
 import { useAssignCounsellor, useCounsellor, useResendCounsellorPassword } from "@/lib/api/chapter-admin";
 import type { CounsellorAccount } from "@/types/chapter-admin";
 
-type Details = { name: string; email: string; phone: string; photo: string | null };
-type Errors = Partial<Record<keyof Details, string>>;
+type Details = { name: string; email: string; phone: string; photo: string | null; chapterId: string | null };
+type Errors = Partial<Record<"name" | "email" | "phone", string>>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,12 +32,14 @@ function validate(d: Details): Errors {
 }
 
 function CounsellorForm({
+  churchId,
   churchName,
   counsellor,
   saving,
   onCancel,
   onSave,
 }: {
+  churchId: string;
   churchName: string;
   counsellor: CounsellorAccount | null;
   saving: boolean;
@@ -48,19 +51,26 @@ function CounsellorForm({
     email: counsellor?.email ?? "",
     phone: counsellor?.phone ?? "",
     photo: counsellor?.photo ?? null,
+    chapterId: counsellor?.memberChapter?.id ?? null,
   });
   const [errors, setErrors] = useState<Errors>({});
 
   const update = (field: keyof Details, value: string | null) => {
     setForm((f) => ({ ...f, [field]: value }));
-    if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
+    if (field in errors) setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
   const submit = () => {
     const found = validate(form);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    onSave({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim(), photo: form.photo });
+    onSave({
+      name: form.name.trim(),
+      email: form.email.trim().toLowerCase(),
+      phone: form.phone.trim(),
+      photo: form.photo,
+      chapterId: form.chapterId,
+    });
   };
 
   return (
@@ -111,6 +121,7 @@ function CounsellorForm({
         autoComplete="tel"
         required
       />
+      <LeaderChapterSelect churchId={churchId} value={form.chapterId} onChange={(id) => update("chapterId", id)} />
     </FormDrawerContent>
   );
 }
@@ -170,6 +181,7 @@ export function CounsellorDrawer({
         <SheetContent size="md">
           {church && editing ? (
             <CounsellorForm
+              churchId={church.id}
               churchName={church.name}
               counsellor={counsellor}
               saving={assign.isPending}
@@ -241,7 +253,9 @@ export function CounsellorDrawer({
                           </span>
                         ) : null}
                       </DetailItem>
-                      <DetailItem label="Member ID">{counsellor.memberNumber}</DetailItem>
+                      <DetailItem label="RAN member ID">{counsellor.ranNumber}</DetailItem>
+                      <DetailItem label="Association ID">{counsellor.memberNumber}</DetailItem>
+                      <DetailItem label="Counts in chapter">{counsellor.memberChapter?.name}</DetailItem>
                       <DetailItem label="Last sign-in">
                         {counsellor.lastLoginAt ? new Date(counsellor.lastLoginAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null}
                       </DetailItem>

@@ -14,6 +14,9 @@ export interface CounsellorAccount {
   /** From the counsellor's member record (shown on the public site). */
   photo?: string | null;
   memberNumber?: string | null;
+  ranNumber?: string | null;
+  /** The chapter the counsellor counts in as a member. */
+  memberChapter?: { id: string; name: string } | null;
 }
 
 /** Another record with the same name, found by the duplicate check. */
@@ -21,12 +24,16 @@ export interface DuplicateMatch {
   id: string;
   fullName: string;
   memberId: string | null;
+  ranNumber: string | null;
   status: PortalMember["status"];
   photo: string | null;
   dateOfBirth: string | null;
   chapterName: string | null;
   churchName: string | null;
-  /** strong = same name and date of birth; possible = same name, a date of birth missing. */
+  /**
+   * strong = same name and date of birth; possible = same name, a date of
+   * birth missing. Records with different RAN numbers are never matched.
+   */
   strength: "strong" | "possible";
   sameChapter: boolean;
 }
@@ -62,5 +69,5 @@ export interface ChapterRequest {
   reviewNote: string | null;
   createdAt: string;
   churchActiveMembers: number;
-  members: { id: string; fullName: string; memberId: string | null; photo: string | null; status: string; chapterName: string | null; rankName: string | null }[];
+  members: { id: string; fullName: string; memberId: string | null; ranNumber: string | null; photo: string | null; status: string; chapterName: string | null; rankName: string | null }[];
 }

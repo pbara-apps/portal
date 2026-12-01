@@ -12,6 +12,7 @@ export type RawMember = {
   id?: string;
   memberType?: string;
   memberId?: string | null;
+  ranNumber?: string | null;
   fullName: string;
   dateOfBirth?: string | null;
   photo?: string | null;
@@ -44,8 +45,9 @@ export function mapMember(raw: RawMember): PortalMember {
   const submittedBy = raw.submittedBy && typeof raw.submittedBy !== "string" ? raw.submittedBy : null;
   return {
     id: idOf(raw),
-    memberType: raw.memberType === "counsellor" ? "counsellor" : "ambassador",
+    memberType: raw.memberType === "counsellor" || raw.memberType === "executive" ? raw.memberType : "ambassador",
     memberId: raw.memberId ?? null,
+    ranNumber: raw.ranNumber ?? null,
     fullName: raw.fullName,
     dateOfBirth: raw.dateOfBirth ?? null,
     photo: raw.photo ?? null,
