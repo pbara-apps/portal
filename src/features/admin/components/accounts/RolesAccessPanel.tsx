@@ -137,22 +137,31 @@ export function RolesAccessPanel() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="overflow-x-auto">
+      {/* Phones and tablets scroll the grid inside its own box; on desktop it
+          flows with the page so the header can stick under the top bar. */}
+      <div className="rounded-xl border border-border bg-surface">
+        <div className="max-h-[70vh] overflow-auto rounded-xl lg:max-h-none lg:overflow-visible">
           <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
             <caption className="sr-only">Pages each role and duty can see</caption>
             <thead>
               <tr>
                 <th
                   scope="col"
-                  className="sticky left-0 z-20 border-b border-border bg-surface px-4 py-3 text-left text-xs font-medium text-muted"
+                  className="sticky left-0 top-0 z-30 rounded-tl-xl border-b border-border bg-surface px-4 py-3 text-left text-xs font-medium text-muted lg:top-16"
                 >
                   Page
                 </th>
-                {groups.map((g) => {
+                {groups.map((g, i) => {
                   const info = GROUP_INFO[g] ?? { label: g, hint: "" };
                   return (
-                    <th key={g} scope="col" className="border-b border-border px-2 py-3 text-center align-bottom">
+                    <th
+                      key={g}
+                      scope="col"
+                      className={cn(
+                        "sticky top-0 z-20 border-b border-border bg-surface px-2 py-3 text-center align-bottom lg:top-16",
+                        i === groups.length - 1 && "rounded-tr-xl",
+                      )}
+                    >
                       <div className="flex flex-col items-center gap-1.5">
                         <span
                           className={cn(
@@ -174,7 +183,7 @@ export function RolesAccessPanel() {
                 })}
               </tr>
             </thead>
-            {sections.map((section) => (
+            {sections.map((section, si) => (
               <tbody key={section.id}>
                 <tr>
                   <th
@@ -185,7 +194,7 @@ export function RolesAccessPanel() {
                     {section.label}
                   </th>
                 </tr>
-                {section.items.map((item) => {
+                {section.items.map((item, ii) => {
                   const feature = item.feature as string;
                   const Icon = item.icon;
                   const allowed = access[feature] ?? [];
@@ -194,7 +203,10 @@ export function RolesAccessPanel() {
                     <tr key={feature} className="group">
                       <th
                         scope="row"
-                        className="sticky left-0 z-10 border-b border-border bg-surface px-4 py-2.5 text-left font-normal group-last:border-b-0"
+                        className={cn(
+                          "sticky left-0 z-10 border-b border-border bg-surface px-4 py-2.5 text-left font-normal group-last:border-b-0",
+                          si === sections.length - 1 && ii === section.items.length - 1 && "rounded-bl-xl",
+                        )}
                       >
                         <div className="flex items-center gap-2.5">
                           <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/[0.04] text-muted">
