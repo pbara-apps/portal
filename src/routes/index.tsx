@@ -1,9 +1,19 @@
-import { lazy } from "react";
+import { lazy, type ReactNode } from "react";
 import { RouterProvider as AriaRouterProvider } from "react-aria-components";
-import { createBrowserRouter, Navigate, Outlet, useHref, useNavigate, useParams } from "react-router-dom";
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  useHref,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { RouteErrorPage } from "@/components/RouteErrorPage";
 import { SessionExpiredModal } from "@/components/SessionExpiredModal";
+import type { FeatureKey } from "@/config/features";
 import { ChapterShell } from "@/features/chapter/components/ChapterShell";
+import { FeatureRoute } from "./FeatureRoute";
 import { AdminLayout } from "./layouts/AdminLayout";
 import { GuestGuard } from "./layouts/GuestGuard";
 
@@ -19,11 +29,9 @@ const ChapterPage = lazy(() => import("./admin/ChapterPage"));
 const RankPage = lazy(() => import("./admin/RankPage"));
 const AdminAnnouncementsPage = lazy(() => import("./admin/AnnouncementsPage"));
 const ActivityPage = lazy(() => import("./admin/ActivityPage"));
-const AdminTransfersPage = lazy(() => import("./admin/TransfersPage"));
 const AdminDuesPage = lazy(() => import("./admin/DuesPage"));
 const MembersPage = lazy(() => import("./admin/MembersPage"));
 const AchievementsAdminPage = lazy(() => import("./admin/AchievementsPage"));
-const ChaptersPage = lazy(() => import("./admin/ChaptersPage"));
 const RecruitmentPage = lazy(() => import("./admin/RecruitmentPage"));
 const PatronPage = lazy(() => import("./admin/PatronPage"));
 const NewsPage = lazy(() => import("./admin/NewsPage"));
@@ -44,7 +52,6 @@ const ChapterMembersPage = lazy(() => import("../features/chapter/pages/ChapterM
 const ChapterOfficersPage = lazy(() => import("../features/chapter/pages/ChapterOfficersPage"));
 const ProgramsPage = lazy(() => import("../features/chapter/pages/ProgramsPage"));
 const ChapterAchievementsPage = lazy(() => import("../features/chapter/pages/AchievementsPage"));
-const ChapterTransfersPage = lazy(() => import("../features/chapter/pages/TransfersPage"));
 const ChapterAnnouncementsPage = lazy(() => import("../features/chapter/pages/AnnouncementsPage"));
 const MeetingsPage = lazy(() => import("../features/chapter/pages/MeetingsPage"));
 const CensusPage = lazy(() => import("../features/chapter/pages/CensusPage"));
@@ -66,6 +73,25 @@ function ProgramRegisterRedirect() {
   const { id } = useParams();
   return <Navigate to={`/chapter/programs?register=${id ?? ""}`} replace />;
 }
+
+/** Chapters now live on Churches & Chapters; keep old links (and their ?tab=requests) working. */
+function AdminChaptersRedirect() {
+  const [params] = useSearchParams();
+  const tab = params.get("tab") === "requests" ? "requests" : "chapters";
+  return <Navigate to={`/admin/chapter?tab=${tab}`} replace />;
+}
+
+/** Page that only opens when its feature is on; otherwise back to the area dashboard. */
+const adminPage = (feature: FeatureKey, page: ReactNode) => (
+  <FeatureRoute feature={feature} fallback="/admin">
+    {page}
+  </FeatureRoute>
+);
+const chapterPage = (feature: FeatureKey, page: ReactNode) => (
+  <FeatureRoute feature={feature} fallback="/chapter">
+    {page}
+  </FeatureRoute>
+);
 
 /** Root layout. Lets HeroUI/React Aria links and menu items navigate client-side. */
 function AppRoot() {
@@ -96,31 +122,31 @@ export const router = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: "executive", element: <ExecutivePage /> },
-          { path: "office", element: <OfficePage /> },
-          { path: "chapter", element: <ChapterPage /> },
-          { path: "ranks", element: <RankPage /> },
-          { path: "recruitment", element: <RecruitmentPage /> },
-          { path: "chapters", element: <ChaptersPage /> },
-          { path: "achievements", element: <AchievementsAdminPage /> },
-          { path: "members", element: <MembersPage /> },
-          { path: "dues", element: <AdminDuesPage /> },
-          { path: "transfers", element: <AdminTransfersPage /> },
-          { path: "announcements", element: <AdminAnnouncementsPage /> },
-          { path: "activity", element: <ActivityPage /> },
-          { path: "patron", element: <PatronPage /> },
-          { path: "news", element: <NewsPage /> },
-          { path: "event", element: <EventPage /> },
-          { path: "gallery", element: <GalleryPage /> },
-          { path: "programs", element: <ProgramPage /> },
-          { path: "registrations", element: <RegistrationPage /> },
-          { path: "administrative", element: <AdministrativePage /> },
-          { path: "messages", element: <MessagesPage /> },
-          { path: "subscribers", element: <SubscribersPage /> },
+          { path: "executive", element: adminPage("admin.executives", <ExecutivePage />) },
+          { path: "office", element: adminPage("admin.offices", <OfficePage />) },
+          { path: "chapter", element: adminPage("admin.churches", <ChapterPage />) },
+          { path: "ranks", element: adminPage("admin.ranks", <RankPage />) },
+          { path: "recruitment", element: adminPage("admin.recruitment", <RecruitmentPage />) },
+          { path: "chapters", element: <AdminChaptersRedirect /> },
+          { path: "achievements", element: adminPage("admin.achievements", <AchievementsAdminPage />) },
+          { path: "members", element: adminPage("admin.members", <MembersPage />) },
+          { path: "dues", element: adminPage("admin.dues", <AdminDuesPage />) },
+          { path: "transfers", element: <Navigate to="/admin/members?transfers=1" replace /> },
+          { path: "announcements", element: adminPage("admin.announcements", <AdminAnnouncementsPage />) },
+          { path: "activity", element: adminPage("admin.activity", <ActivityPage />) },
+          { path: "patron", element: adminPage("admin.patrons", <PatronPage />) },
+          { path: "news", element: adminPage("admin.news", <NewsPage />) },
+          { path: "event", element: adminPage("admin.events", <EventPage />) },
+          { path: "gallery", element: adminPage("admin.gallery", <GalleryPage />) },
+          { path: "programs", element: adminPage("admin.programs", <ProgramPage />) },
+          { path: "registrations", element: adminPage("admin.registrations", <RegistrationPage />) },
+          { path: "administrative", element: adminPage("admin.administrative", <AdministrativePage />) },
+          { path: "messages", element: adminPage("admin.messages", <MessagesPage />) },
+          { path: "subscribers", element: adminPage("admin.subscribers", <SubscribersPage />) },
           { path: "profile", element: <ProfilePage /> },
-          { path: "audit", element: <AuditPage /> },
-          { path: "settings", element: <SettingsPage /> },
-          { path: "accounts", element: <AccountsPage /> },
+          { path: "audit", element: adminPage("admin.audit", <AuditPage />) },
+          { path: "settings", element: adminPage("admin.settings", <SettingsPage />) },
+          { path: "accounts", element: adminPage("admin.accounts", <AccountsPage />) },
         ],
       },
       {
@@ -148,19 +174,20 @@ export const router = createBrowserRouter([
         element: <ChapterShell />,
         children: [
           { index: true, element: <ChapterDashboardPage /> },
-          { path: "members", element: <ChapterMembersPage /> },
+          { path: "members", element: chapterPage("chapter.members", <ChapterMembersPage />) },
           // Adding, viewing members and registering for programs now happen in drawers.
+          // These redirects land on gated pages, so they need no gate of their own.
           { path: "members/add", element: <Navigate to="/chapter/members?add=1" replace /> },
           { path: "members/:id", element: <MemberDetailRedirect /> },
-          { path: "officers", element: <ChapterOfficersPage /> },
-          { path: "chapters", element: <ChurchChaptersPage /> },
-          { path: "programs", element: <ProgramsPage /> },
-          { path: "achievements", element: <ChapterAchievementsPage /> },
-          { path: "dues", element: <ChapterDuesPage /> },
-          { path: "announcements", element: <ChapterAnnouncementsPage /> },
-          { path: "meetings", element: <MeetingsPage /> },
-          { path: "census", element: <CensusPage /> },
-          { path: "transfers", element: <ChapterTransfersPage /> },
+          { path: "officers", element: chapterPage("chapter.officers", <ChapterOfficersPage />) },
+          { path: "chapters", element: chapterPage("chapter.chapters", <ChurchChaptersPage />) },
+          { path: "programs", element: chapterPage("chapter.programs", <ProgramsPage />) },
+          { path: "achievements", element: chapterPage("chapter.achievements", <ChapterAchievementsPage />) },
+          { path: "dues", element: chapterPage("chapter.dues", <ChapterDuesPage />) },
+          { path: "announcements", element: chapterPage("chapter.announcements", <ChapterAnnouncementsPage />) },
+          { path: "meetings", element: chapterPage("chapter.meetings", <MeetingsPage />) },
+          { path: "census", element: chapterPage("chapter.census", <CensusPage />) },
+          { path: "transfers", element: <Navigate to="/chapter/members?transfers=1" replace /> },
           { path: "programs/:id/register", element: <ProgramRegisterRedirect /> },
           { path: "change-password", element: <ChangePasswordPage /> },
         ],

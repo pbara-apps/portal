@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { LuDownload, LuSearch, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuDownload, LuSearch, LuShuffle, LuTrash2, LuUserPlus, LuUsers } from "react-icons/lu";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,11 +22,14 @@ import {
 } from "@/components/ui/table";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { isFeatureEnabled } from "@/config/features";
 import { cn } from "@/lib/utils";
 import { type MemberView, useChapterMembers, useRanks, useWithdrawMember } from "../api/members";
+import { useTransfers } from "../api/transfers";
 import { ChapterAddMembersDrawer } from "../components/ChapterAddMembersDrawer";
 import { ChapterMemberDrawer } from "../components/ChapterMemberDrawer";
 import { ChapterSwitcher } from "../components/ChapterSwitcher";
+import { ChapterTransfersDrawer } from "../components/ChapterTransfersDrawer";
 import { MemberAvatar } from "../components/MemberAvatar";
 import { MemberNumber } from "../components/MemberNumber";
 import { MemberStatusBadge } from "../components/MemberStatusBadge";
@@ -90,6 +93,12 @@ export default function ChapterMembersPage() {
   // ?member=<id> opens that member's drawer (old /chapter/members/:id links land here).
   const openMemberId = searchParams.get("member");
   const setOpenMember = (id: string | null) => setParam("member", id);
+  // ?transfers=1 opens the Transfers drawer (old /chapter/transfers links land here).
+  const transfersOn = isFeatureEnabled("chapter.transfers");
+  const transfersOpen = transfersOn && searchParams.get("transfers") === "1";
+  const setTransfersOpen = (on: boolean) => setParam("transfers", on ? "1" : null);
+  const { data: transfers = [] } = useTransfers(transfersOn);
+  const pendingTransfers = transfers.filter((t) => t.status === "pending").length;
   function setParam(key: string, value: string | null) {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -135,6 +144,19 @@ export default function ChapterMembersPage() {
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <ChapterSwitcher />
+          {transfersOn ? (
+            <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
+              <LuShuffle size={16} /> Transfers
+              {pendingTransfers > 0 ? (
+                <span
+                  className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[10.5px] font-bold leading-[18px] text-primary"
+                  aria-label={`${pendingTransfers} awaiting approval`}
+                >
+                  {pendingTransfers > 99 ? "99+" : pendingTransfers}
+                </span>
+              ) : null}
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => exportRoster(members)} disabled={members.length === 0}>
             <LuDownload size={16} /> Export
           </Button>
@@ -276,6 +298,7 @@ export default function ChapterMembersPage() {
       />
 
       <ChapterMemberDrawer memberId={openMemberId} onClose={() => setOpenMember(null)} />
+      <ChapterTransfersDrawer open={transfersOpen} onClose={() => setTransfersOpen(false)} />
 
       <ConfirmDialog
         isOpen={!!withdrawTarget}

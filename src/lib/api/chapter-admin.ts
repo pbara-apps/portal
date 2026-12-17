@@ -332,9 +332,10 @@ export const useMembershipOverview = () =>
 
 // ─── Transfers ─────────────────────────────────────────────────────────────
 
-export const useAdminTransfers = (status: "pending" | "approved" | "rejected") =>
+export const useAdminTransfers = (status: "pending" | "approved" | "rejected", enabled = true) =>
   useQuery({
     queryKey: ["chapter-admin", "transfers", status],
+    enabled,
     queryFn: async () =>
       ((await http.get("/chapter-admin/transfers", { params: { status } })).data as unknown[]).map(mapTransfer),
   });

@@ -158,14 +158,14 @@ export function MembershipOverview() {
           to="/admin/recruitment"
           loading={isLoading}
         />
-        <StatCard label="Active chapters" value={data?.activeChapters.toLocaleString() ?? "—"} icon={LuNetwork} to="/admin/chapters" loading={isLoading} />
+        <StatCard label="Active chapters" value={data?.activeChapters.toLocaleString() ?? "—"} icon={LuNetwork} to="/admin/chapter?tab=chapters" loading={isLoading} />
         <StatCard
           label="Chapter requests"
           value={data?.pendingChapterRequests.toLocaleString() ?? "—"}
           description="Waiting for a decision"
           icon={LuSend}
           tone={data && data.pendingChapterRequests > 0 ? "gold" : "default"}
-          to="/admin/chapters?tab=requests"
+          to="/admin/chapter?tab=requests"
           loading={isLoading}
         />
       </div>

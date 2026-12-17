@@ -1,4 +1,5 @@
 import type { ShellAccountLink, ShellNavItem } from "@/components/layout/types";
+import type { FeatureKey } from "@/config/features";
 import {
   LuLayoutDashboard,
   LuUsers,
@@ -18,17 +19,17 @@ import {
   LuMailPlus,
   LuMedal,
   LuUserCheck,
-  LuLayers,
   LuTrophy,
   LuContact,
   LuWallet,
-  LuShuffle,
   LuCalendarCheck,
   LuMegaphone,
   LuKeyRound,
 } from "react-icons/lu";
 
 export type AdminNavItem = Omit<ShellNavItem, "badge"> & {
+  /** Switch in config/features.ts. Links without one (the dashboard) always show. */
+  feature?: FeatureKey;
   /** Hidden from everyone except super admins. */
   superAdminOnly?: boolean;
 };
@@ -43,67 +44,71 @@ export const adminNavGroups: AdminNavGroup[] = [
     items: [{ label: "Dashboard", href: "/admin", icon: LuLayoutDashboard }],
   },
   {
-    id: "leadership",
-    label: "Leadership",
+    id: "people",
+    label: "People",
     items: [
-      { label: "Executives", href: "/admin/executive", icon: LuUsers },
-      { label: "Patrons", href: "/admin/patron", icon: LuAward },
-      { label: "Offices", href: "/admin/office", icon: LuBriefcase },
+      { label: "Members", href: "/admin/members", icon: LuContact, feature: "admin.members" },
+      { label: "Recruitment Board", href: "/admin/recruitment", icon: LuUserCheck, feature: "admin.recruitment" },
     ],
   },
   {
-    id: "network",
-    label: "Churches & Members",
+    id: "organisation",
+    label: "Organisation",
     items: [
-      { label: "Churches", href: "/admin/chapter", icon: LuNetwork },
-      { label: "Chapters", href: "/admin/chapters", icon: LuLayers },
-      { label: "Members", href: "/admin/members", icon: LuContact },
-      { label: "Recruitment Board", href: "/admin/recruitment", icon: LuUserCheck },
-      { label: "Transfers", href: "/admin/transfers", icon: LuShuffle },
-      { label: "Ranks", href: "/admin/ranks", icon: LuMedal },
-      { label: "Achievements", href: "/admin/achievements", icon: LuTrophy },
+      { label: "Churches & Chapters", href: "/admin/chapter", icon: LuNetwork, feature: "admin.churches" },
+      { label: "Executives", href: "/admin/executive", icon: LuUsers, feature: "admin.executives" },
+      { label: "Patrons", href: "/admin/patron", icon: LuAward, feature: "admin.patrons" },
+      { label: "Offices", href: "/admin/office", icon: LuBriefcase, feature: "admin.offices" },
     ],
   },
   {
-    id: "finance",
-    label: "Finance",
-    items: [{ label: "Dues & Levies", href: "/admin/dues", icon: LuWallet }],
+    id: "development",
+    label: "Development",
+    items: [
+      { label: "Ranks", href: "/admin/ranks", icon: LuMedal, feature: "admin.ranks" },
+      { label: "Achievements", href: "/admin/achievements", icon: LuTrophy, feature: "admin.achievements" },
+    ],
   },
   {
     id: "programs",
     label: "Programs & Events",
     items: [
-      { label: "Programs", href: "/admin/programs", icon: LuClipboardList },
-      { label: "Registrations", href: "/admin/registrations", icon: LuClipboardCheck },
-      { label: "Events", href: "/admin/event", icon: LuCalendar },
-      { label: "Chapter Activity", href: "/admin/activity", icon: LuCalendarCheck },
+      { label: "Programs", href: "/admin/programs", icon: LuClipboardList, feature: "admin.programs" },
+      { label: "Registrations", href: "/admin/registrations", icon: LuClipboardCheck, feature: "admin.registrations" },
+      { label: "Events", href: "/admin/event", icon: LuCalendar, feature: "admin.events" },
+      { label: "Chapter Activity", href: "/admin/activity", icon: LuCalendarCheck, feature: "admin.activity" },
     ],
+  },
+  {
+    id: "finance",
+    label: "Finance",
+    items: [{ label: "Dues & Levies", href: "/admin/dues", icon: LuWallet, feature: "admin.dues" }],
   },
   {
     id: "communication",
     label: "Communication",
     items: [
-      { label: "Announcements", href: "/admin/announcements", icon: LuMegaphone },
-      { label: "Messages", href: "/admin/messages", icon: LuMessageSquare },
-      { label: "Subscribers", href: "/admin/subscribers", icon: LuMailPlus },
+      { label: "Announcements", href: "/admin/announcements", icon: LuMegaphone, feature: "admin.announcements" },
+      { label: "Messages", href: "/admin/messages", icon: LuMessageSquare, feature: "admin.messages" },
+      { label: "Subscribers", href: "/admin/subscribers", icon: LuMailPlus, feature: "admin.subscribers" },
     ],
   },
   {
-    id: "content",
-    label: "Website Content",
+    id: "media",
+    label: "Media",
     items: [
-      { label: "News", href: "/admin/news", icon: LuNewspaper },
-      { label: "Gallery", href: "/admin/gallery", icon: LuImage },
+      { label: "News", href: "/admin/news", icon: LuNewspaper, feature: "admin.news" },
+      { label: "Gallery", href: "/admin/gallery", icon: LuImage, feature: "admin.gallery" },
     ],
   },
   {
     id: "system",
     label: "System",
     items: [
-      { label: "Accounts", href: "/admin/accounts", icon: LuKeyRound, superAdminOnly: true },
-      { label: "Administrative", href: "/admin/administrative", icon: LuShield },
-      { label: "Audit Log", href: "/admin/audit", icon: LuFileText },
-      { label: "Settings", href: "/admin/settings", icon: LuSettings },
+      { label: "Accounts", href: "/admin/accounts", icon: LuKeyRound, feature: "admin.accounts", superAdminOnly: true },
+      { label: "Administrative", href: "/admin/administrative", icon: LuShield, feature: "admin.administrative" },
+      { label: "Audit Log", href: "/admin/audit", icon: LuFileText, feature: "admin.audit" },
+      { label: "Settings", href: "/admin/settings", icon: LuSettings, feature: "admin.settings" },
     ],
   },
 ];

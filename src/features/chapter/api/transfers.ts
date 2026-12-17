@@ -4,9 +4,10 @@ import chapterHttp from "./http";
 
 const key = ["chapter-portal", "transfers"] as const;
 
-export const useTransfers = () =>
+export const useTransfers = (enabled = true) =>
   useQuery({
     queryKey: key,
+    enabled,
     queryFn: async () => ((await chapterHttp.get("/transfers")).data as unknown[]).map(mapTransfer),
   });
 

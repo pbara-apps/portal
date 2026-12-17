@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { LuDownload, LuUserPlus, LuUsers } from "react-icons/lu";
+import { useSearchParams } from "react-router-dom";
+import { LuDownload, LuShuffle, LuUserPlus, LuUsers } from "react-icons/lu";
 import * as XLSX from "xlsx";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -12,12 +13,20 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminAddMembersDrawer } from "@/features/admin/components/members/AdminAddMembersDrawer";
 import { AdminMemberDrawer } from "@/features/admin/components/members/AdminMemberDrawer";
+import { AdminTransfersDrawer } from "@/features/admin/components/members/AdminTransfersDrawer";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
 import { MemberNumber } from "@/features/chapter/components/MemberNumber";
 import { ageFrom, formatDate, leaderLabel } from "@/features/chapter/lib/member-utils";
 import type { PortalMember } from "@/features/chapter/types";
+import { isFeatureEnabled } from "@/config/features";
 import useCurrentUser from "@/hooks/useCurrentUser";
-import { type AdminMemberQuery, fetchAllMembers, useAdminChapters, useAdminMembers } from "@/lib/api/chapter-admin";
+import {
+  type AdminMemberQuery,
+  fetchAllMembers,
+  useAdminChapters,
+  useAdminMembers,
+  useAdminTransfers,
+} from "@/lib/api/chapter-admin";
 import { useGetChapters } from "@/lib/api/church";
 import { useGetRanks } from "@/lib/api/rank";
 import { canManageCounsellors } from "@/types/user";
@@ -107,6 +116,21 @@ const COLUMNS: DataTableColumn<PortalMember>[] = [
 export default function MembersPage() {
   const canEdit = canManageCounsellors(useCurrentUser((s) => s.user)?.role);
   const [adding, setAdding] = useState(false);
+  // Transfers open in a drawer; ?transfers=1 keeps old /admin/transfers links working.
+  const transfersOn = isFeatureEnabled("admin.transfers");
+  const [params, setParams] = useSearchParams();
+  const transfersOpen = transfersOn && params.get("transfers") === "1";
+  const { data: pendingTransfers = [] } = useAdminTransfers("pending", transfersOn);
+  const setTransfersOpen = (open: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (open) next.set("transfers", "1");
+        else next.delete("transfers");
+        return next;
+      },
+      { replace: true },
+    );
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [churchId, setChurchId] = useState("all");
@@ -181,6 +205,20 @@ export default function MembersPage() {
         description="Every approved member of the association (ambassadors, church counsellors and executives), across all churches and chapters."
         actions={
           <>
+            {transfersOn ? (
+              <Button type="button" variant="outline" onClick={() => setTransfersOpen(true)}>
+                <LuShuffle size={16} aria-hidden />
+                Transfers
+                {pendingTransfers.length > 0 ? (
+                  <span
+                    className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[10.5px] font-bold leading-[18px] text-primary"
+                    aria-label={`${pendingTransfers.length} awaiting approval`}
+                  >
+                    {pendingTransfers.length > 99 ? "99+" : pendingTransfers.length}
+                  </span>
+                ) : null}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" onClick={handleExport} loading={exporting}>
               {!exporting ? <LuDownload size={16} aria-hidden /> : null}
               Export to Excel
@@ -306,6 +344,7 @@ export default function MembersPage() {
         />
       </div>
 
+      <AdminTransfersDrawer open={transfersOpen} onClose={() => setTransfersOpen(false)} />
       <AdminMemberDrawer memberId={openId} canEdit={canEdit} onClose={() => setOpenId(null)} />
       {canEdit ? (
         <AdminAddMembersDrawer

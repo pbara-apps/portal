@@ -55,7 +55,8 @@ export function SidebarNav({ config, pathname, compact, layoutScope, onNavigate 
                   size={13}
                   aria-hidden
                   className={cn(
-                    "shrink-0 opacity-0 transition-[transform,opacity] duration-200 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100",
+                    // Always faintly visible so people can tell groups fold.
+                    "shrink-0 opacity-40 transition-[transform,opacity] duration-200 group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100",
                     !open && "-rotate-90 opacity-100",
                   )}
                 />

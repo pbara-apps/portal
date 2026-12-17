@@ -1,147 +1,20 @@
 import { Skeleton } from "@heroui/react";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { LuCheck, LuClipboardList, LuLayers, LuRefreshCw, LuX } from "react-icons/lu";
+import { LuCheck, LuClipboardList, LuRefreshCw, LuX } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { TableToolbar } from "@/components/shared/TableToolbar";
-import { ViewTabs } from "@/components/shared/ViewTabs";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
 import { formatDate } from "@/features/chapter/lib/member-utils";
-import { useClientTable } from "@/hooks/useClientTable";
 import useCurrentUser from "@/hooks/useCurrentUser";
-import {
-  useAdminChapters,
-  useApproveChapterRequest,
-  useChapterRequests,
-  useRejectChapterRequest,
-} from "@/lib/api/chapter-admin";
-import type { AdminChapterRow, ChapterRequest } from "@/types/chapter-admin";
+import { useApproveChapterRequest, useChapterRequests, useRejectChapterRequest } from "@/lib/api/chapter-admin";
+import type { ChapterRequest } from "@/types/chapter-admin";
 import { isSuperAdmin } from "@/types/user";
 
-type Tab = "chapters" | "requests" | "rejected";
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "chapters", label: "All chapters" },
-  { id: "requests", label: "New chapter requests" },
-  { id: "rejected", label: "Rejected requests" },
-];
-
-/**
- * Chapters: every active chapter in the association, plus counsellors'
- * requests to open new ones. Only a super admin can approve or reject.
- */
-export default function ChaptersPage() {
-  const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "chapters";
-  const { data: pending } = useChapterRequests("pending");
-
-  return (
-    <div className="min-w-0 space-y-6">
-      <PageHeader
-        title="Chapters"
-        description="Every chapter in the association. Churches open new chapters by request; a super admin approves them."
-      />
-      <ViewTabs
-        aria-label="Chapter views"
-        tabs={TABS.map((t) => (t.id === "requests" ? { ...t, count: pending?.length } : t))}
-        value={tab}
-        onChange={(id) => setParams(id === "chapters" ? {} : { tab: id })}
-      />
-      {tab === "chapters" ? <ChapterList /> : <RequestList status={tab === "requests" ? "pending" : "rejected"} />}
-    </div>
-  );
-}
-
-const notSet = <span className="text-muted">Not set</span>;
-
-const COLUMNS: DataTableColumn<AdminChapterRow>[] = [
-  {
-    id: "name",
-    header: "Chapter",
-    sortable: true,
-    isRowHeader: true,
-    cell: (c) => (
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-foreground">{c.name}</span>
-        {c.isDefault ? <Badge variant="outline">Default</Badge> : null}
-      </div>
-    ),
-  },
-  { id: "church", header: "Church", sortable: true, cell: (c) => c.church?.name ?? "—" },
-  {
-    id: "members",
-    header: "Active members",
-    sortable: true,
-    align: "end",
-    cell: (c) => <span className="font-medium tabular-nums">{c.activeMembers.toLocaleString()}</span>,
-  },
-  { id: "president", header: "President", hideBelow: "lg", cell: (c) => c.president ?? notSet },
-  { id: "secretary", header: "Secretary", hideBelow: "xl", cell: (c) => c.secretary ?? notSet },
-];
-
-function ChapterList() {
-  const { data: chapters = [], isLoading, isError, refetch } = useAdminChapters();
-  const table = useClientTable({
-    rows: chapters,
-    searchText: (c) => `${c.name} ${c.church?.name ?? ""}`,
-    sortValue: (c, column) => (column === "church" ? c.church?.name : column === "members" ? c.activeMembers : c.name),
-  });
-  const totalMembers = chapters.reduce((sum, c) => sum + c.activeMembers, 0);
-
-  return (
-    <div className="space-y-3">
-      <TableToolbar search={{ value: table.query, onChange: table.setQuery, placeholder: "Search chapter or church…" }} />
-      <DataTable
-        aria-label="Chapters"
-        columns={COLUMNS}
-        rows={table.pageRows}
-        getRowId={(c) => c.id}
-        isLoading={isLoading}
-        isError={isError}
-        errorMessage="We couldn't load chapters."
-        onRetry={() => refetch()}
-        sort={table.sort}
-        onSortChange={table.setSort}
-        renderCard={(c) => (
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-medium text-foreground">{c.name}</p>
-              {c.isDefault ? <Badge variant="outline">Default</Badge> : null}
-            </div>
-            <p className="mt-0.5 text-xs text-muted">
-              {c.church?.name ?? "—"} · {c.activeMembers} active member{c.activeMembers === 1 ? "" : "s"}
-            </p>
-          </div>
-        )}
-        emptyState={
-          <EmptyState
-            icon={LuLayers}
-            title={table.query ? "No chapters match your search" : "No chapters yet"}
-            action={
-              table.query ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => table.setQuery("")}>
-                  Clear search
-                </Button>
-              ) : undefined
-            }
-          />
-        }
-        summary={`${table.total} chapter${table.total === 1 ? "" : "s"} · ${totalMembers.toLocaleString()} active members`}
-        pagination={{ page: table.page, totalPages: table.totalPages, onPageChange: table.setPage }}
-        minWidth={720}
-      />
-    </div>
-  );
-}
-
-function RequestList({ status }: { status: "pending" | "rejected" }) {
+/** Counsellors' requests to open new chapters. Only a super admin can approve or reject. */
+export function ChapterRequestList({ status }: { status: "pending" | "rejected" }) {
   const canReview = isSuperAdmin(useCurrentUser((s) => s.user)?.role);
   const { data: requests = [], isLoading, isError, refetch, isRefetching } = useChapterRequests(status);
   const approve = useApproveChapterRequest();

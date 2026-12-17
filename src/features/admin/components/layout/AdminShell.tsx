@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import type { ShellConfig } from "@/components/layout/types";
+import { isFeatureEnabled } from "@/config/features";
 import { AreaSwitch } from "@/components/shared/AreaSwitch";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import useCurrentUser from "@/hooks/useCurrentUser";
@@ -43,8 +44,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         .map((group) => ({
           ...group,
           items: group.items
+            .filter((item) => !item.feature || isFeatureEnabled(item.feature))
             .filter((item) => !item.superAdminOnly || superAdmin)
-            .map(({ superAdminOnly: _, ...item }) => ({ ...item, badge: badges[item.href] })),
+            .map(({ superAdminOnly: _, feature: __, ...item }) => ({ ...item, badge: badges[item.href] })),
         }))
         .filter((group) => group.items.length > 0),
       account: {
