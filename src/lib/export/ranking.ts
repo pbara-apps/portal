@@ -2,7 +2,15 @@ import dayjs from "dayjs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
-import { RANKING_PAYMENT_LABELS, type RankingChapterRow, type RankingRegistration, type RankingSession } from "@/types/ranking";
+import {
+  candidateResult,
+  isResultsStage,
+  RANKING_PAYMENT_LABELS,
+  RANKING_RESULT_LABELS,
+  type RankingChapterRow,
+  type RankingRegistration,
+  type RankingSession,
+} from "@/types/ranking";
 
 /** Plain-text naira for the PDF (the ₦ sign isn't in jsPDF's built-in fonts). */
 const ngn = (n: number) => `NGN ${n.toLocaleString("en-NG")}`;
@@ -15,7 +23,17 @@ const slug = (text: string) =>
     .replace(/[\s_-]+/g, "-")
     .slice(0, 60);
 
-function candidateRows(rows: RankingRegistration[]) {
+/** Score and result text for a candidate once results entry has started. */
+function resultCells(session: RankingSession, r: RankingRegistration) {
+  const result = candidateResult(r, session.passMark);
+  return {
+    score: r.attended === false ? "Absent" : r.score != null ? String(r.score) : "",
+    result: result ? `${RANKING_RESULT_LABELS[result]}${session.stage === "results_entry" ? " (provisional)" : ""}` : "",
+  };
+}
+
+function candidateRows(session: RankingSession, rows: RankingRegistration[]) {
+  const withResults = isResultsStage(session.stage);
   return rows.map((r, i) => ({
     "#": i + 1,
     "Candidate no.": r.candidateNumber,
@@ -27,6 +45,7 @@ function candidateRows(rows: RankingRegistration[]) {
     "Exam rank": r.examRank.name,
     Payment: r.payment ? RANKING_PAYMENT_LABELS[r.payment.status] : "Free",
     Registered: dayjs(r.createdAt).format("YYYY-MM-DD"),
+    ...(withResults ? { Score: resultCells(session, r).score, Result: resultCells(session, r).result } : {}),
   }));
 }
 
@@ -38,7 +57,7 @@ export function exportRankingExcel(
   fileLabel?: string,
 ) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(candidateRows(rows)), "Candidates");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(candidateRows(session, rows)), "Candidates");
   if (chapters?.length && session.fee > 0) {
     const fees = chapters.map((c) => ({
       Chapter: c.chapter.name,
@@ -72,6 +91,7 @@ export function exportRankingPdf(
       `Candidates: ${rows.length}`,
       session.examDate ? `Exam: ${dayjs(session.examDate).format("MMM D, YYYY")}` : null,
       session.venue ? `Venue: ${session.venue}` : null,
+      isResultsStage(session.stage) && session.passMark != null ? `Pass mark: ${session.passMark}` : null,
       `Exported: ${dayjs().format("MMM D, YYYY h:mm A")}`,
     ]
       .filter(Boolean)
@@ -88,9 +108,22 @@ export function exportRankingPdf(
     margin: { left: margin, right: margin },
   };
 
+  const withResults = isResultsStage(session.stage);
   autoTable(doc, {
     startY: 72,
-    head: [["#", "Candidate no.", "Ambassador", "RAN / Member ID", "Chapter", "Church", "Last rank", "Exam rank"]],
+    head: [
+      [
+        "#",
+        "Candidate no.",
+        "Ambassador",
+        "RAN / Member ID",
+        "Chapter",
+        "Church",
+        "Last rank",
+        "Exam rank",
+        ...(withResults ? ["Score", "Result"] : []),
+      ],
+    ],
     body: rows.map((r, i) => [
       i + 1,
       r.candidateNumber,
@@ -100,6 +133,7 @@ export function exportRankingPdf(
       r.church.name,
       r.fromRank.name,
       r.examRank.name,
+      ...(withResults ? [resultCells(session, r).score || "—", resultCells(session, r).result || "—"] : []),
     ]),
     ...tableStyle,
   });

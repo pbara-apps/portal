@@ -12,6 +12,7 @@ import {
   LuWallet,
 } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { ResultPill } from "@/features/admin/components/ranking/ResultPill";
 import { FormDrawer } from "@/components/shared/FormDrawer";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Button } from "@/components/ui/button";
@@ -42,8 +43,8 @@ import { useActiveChapterId, useChapterSession } from "../store/useChapterSessio
 /**
  * Ranking — the yearly ranking examination from the chapter's side:
  * register ambassadors while registration is open (paying for exactly
- * those registered, with the proof), follow each payment's check and
- * print the candidate list.
+ * those registered, with the proof), follow each payment's check, print
+ * the candidate list, and see each boy's result once it's published.
  */
 export default function RankingPage() {
   const chapterId = useActiveChapterId();
@@ -57,7 +58,10 @@ export default function RankingPage() {
   const session = data?.session ?? null;
   const registrations = data?.registrations ?? [];
   const payments = data?.payments ?? [];
-  const paymentsOpen = session?.stage === "registration_open" || session?.stage === "registration_closed";
+  const paymentsOpen =
+    session?.stage === "registration_open" || session?.stage === "registration_closed" || session?.stage === "results_entry";
+  const published = session?.stage === "published" || session?.stage === "archived";
+  const passedCount = registrations.filter((r) => r.result === "passed").length;
   const canRegister = data?.canRegister === true;
   const showChapter = !chapterId && chapters.length > 1;
   const chapterName = chapterId ? chapters.find((c) => c.id === chapterId)?.name : undefined;
@@ -158,8 +162,20 @@ export default function RankingPage() {
                 ) : null}
               </div>
               <div className="shrink-0 rounded-xl bg-white/[0.08] px-5 py-4 text-center ring-1 ring-white/10">
-                <p className="text-3xl font-bold tabular-nums">{registrations.length}</p>
-                <p className="text-xs text-white/60">candidate{registrations.length === 1 ? "" : "s"} registered</p>
+                {published && registrations.length > 0 ? (
+                  <>
+                    <p className="text-3xl font-bold tabular-nums">
+                      {passedCount}
+                      <span className="text-lg font-medium text-white/50">/{registrations.length}</span>
+                    </p>
+                    <p className="text-xs text-white/60">passed</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-3xl font-bold tabular-nums">{registrations.length}</p>
+                    <p className="text-xs text-white/60">candidate{registrations.length === 1 ? "" : "s"} registered</p>
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -212,9 +228,15 @@ export default function RankingPage() {
 
           <section className="rounded-2xl border border-text-dark/5 bg-surface">
             <div className="flex items-center justify-between gap-3 border-b border-text-dark/5 px-5 py-3.5">
-              <h3 className="text-sm font-semibold text-primary">Candidates</h3>
+              <h3 className="text-sm font-semibold text-primary">{published ? "Results" : "Candidates"}</h3>
               {canRegister ? (
                 <p className="text-xs text-text-muted">You can remove a candidate until {formatDate(session.registrationDeadline)}.</p>
+              ) : published ? (
+                <p className="text-xs text-text-muted">
+                  Pass mark {session.passMark}. Those who passed have been moved up on Members.
+                </p>
+              ) : session.stage === "results_entry" ? (
+                <p className="text-xs text-text-muted">Results are being recorded. You'll be notified when they're out.</p>
               ) : null}
             </div>
             {registrations.length === 0 ? (
@@ -250,7 +272,13 @@ export default function RankingPage() {
                       <span className="font-semibold text-primary">{r.examRank.name}</span>
                     </span>
                     <span className="font-mono text-xs tabular-nums text-text-dark sm:w-32">{r.candidateNumber}</span>
-                    {r.payment ? (
+                    {published && r.result ? (
+                      <span className="flex items-center gap-2 sm:w-40">
+                        <ResultPill result={r.result} />
+                        {r.score != null ? <span className="text-xs tabular-nums text-text-muted">{r.score}/100</span> : null}
+                        {r.promoted ? <span className="text-[11px] font-medium text-emerald-700">Promoted</span> : null}
+                      </span>
+                    ) : r.payment ? (
                       <span className="sm:w-32">
                         <PaymentPill status={r.payment.status} />
                       </span>

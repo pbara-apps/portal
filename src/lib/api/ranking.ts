@@ -34,7 +34,11 @@ function useRankingMutation<T, R = unknown>(fn: (vars: T) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: rankingKeys.all }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: rankingKeys.all });
+      // Publishing promotes members.
+      qc.invalidateQueries({ queryKey: ["chapter-admin", "members"] });
+    },
   });
 }
 
@@ -53,7 +57,13 @@ export const useDeleteRankingSession = () =>
 
 export const useSetRankingStage = () =>
   useRankingMutation(
-    async ({ id, stage }: { id: string; stage: Extract<RankingSession["stage"], "registration_open" | "registration_closed"> }) =>
+    async ({
+      id,
+      stage,
+    }: {
+      id: string;
+      stage: Extract<RankingSession["stage"], "registration_open" | "registration_closed" | "results_entry">;
+    }) =>
       mapRankingSession((await http.post(`/ranking/sessions/${id}/stage`, { stage })).data),
   );
 
@@ -61,3 +71,26 @@ export const useRemoveRankingRegistration = () =>
   useRankingMutation(async (id: string) => {
     await http.delete(`/ranking/registrations/${id}`);
   });
+
+export type ResultEntry = { attended: boolean; score?: number | null };
+
+/** Saves results from the uploaded template, matched on candidate number. */
+export const useRecordResults = () =>
+  useRankingMutation(
+    async ({ sessionId, rows }: { sessionId: string; rows: (ResultEntry & { candidateNumber: string })[] }) =>
+      (await http.put(`/ranking/sessions/${sessionId}/results`, { rows })).data as { updated: number },
+  );
+
+export const useRecordResult = () =>
+  useRankingMutation(async ({ registrationId, ...body }: ResultEntry & { registrationId: string }) => {
+    await http.put(`/ranking/registrations/${registrationId}/result`, body);
+  });
+
+/** Publishes results: passers are promoted, marks lock and chapters are told. */
+export const usePublishResults = () =>
+  useRankingMutation(
+    async (sessionId: string) =>
+      (await http.post(`/ranking/sessions/${sessionId}/publish`)).data as {
+        summary: { passed: number; failed: number; absent: number; promoted: number };
+      },
+  );

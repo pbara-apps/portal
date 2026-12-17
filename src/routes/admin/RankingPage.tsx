@@ -5,7 +5,9 @@ import {
   LuCalendarDays,
   LuCircleCheck,
   LuClipboardList,
+  LuClipboardPen,
   LuHourglass,
+  LuMegaphone,
   LuLock,
   LuLockOpen,
   LuMapPin,
@@ -26,12 +28,27 @@ import { errorToast, successToast } from "@/components/shared/toast-notification
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CandidatesTable, RankingPaymentsTable } from "@/features/admin/components/ranking/RankingTables";
+import { ResultDrawer, UploadResultsDrawer } from "@/features/admin/components/ranking/ResultDrawers";
+import { ResultsPanel } from "@/features/admin/components/ranking/ResultsPanel";
 import { SessionDrawer } from "@/features/admin/components/ranking/SessionDrawer";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import useCurrentUser from "@/hooks/useCurrentUser";
-import { useDeleteRankingSession, useRankingSession, useRankingSessions, useSetRankingStage } from "@/lib/api/ranking";
+import {
+  useDeleteRankingSession,
+  usePublishResults,
+  useRankingSession,
+  useRankingSessions,
+  useSetRankingStage,
+} from "@/lib/api/ranking";
 import { naira } from "@/types/finance";
-import { RANKING_STAGE_LABELS, type RankingSession, type RankingStage } from "@/types/ranking";
+import {
+  isResultsStage,
+  RANKING_STAGE_LABELS,
+  type RankingRegistration,
+  type RankingSession,
+  type RankingSessionDetail,
+  type RankingStage,
+} from "@/types/ranking";
 import { canManageRanking } from "@/types/user";
 
 type Tab = "candidates" | "payments";
@@ -45,44 +62,92 @@ const STAGE_TONE: Record<RankingStage, StatusTone> = {
   archived: "neutral",
 };
 
-type StageAction = { stage: "registration_open" | "registration_closed"; label: string; confirm: string; message: string };
+type StageTarget = "registration_open" | "registration_closed" | "results_entry" | "publish";
+type StageAction = { stage: StageTarget; label: string; confirm: string; message: string };
 
-/** The next registration step for a session, if there is one. */
-function stageAction(s: RankingSession): StageAction | null {
+/** The main next step for a session, and a secondary one where it helps. */
+function stageActions(s: RankingSession, detail?: RankingSessionDetail): { primary: StageAction | null; secondary: StageAction | null } {
+  const reopen: StageAction = {
+    stage: "registration_open",
+    label: "Reopen registration",
+    confirm: "Reopen registration",
+    message: `Chapters can register and remove candidates again until ${formatDate(s.registrationDeadline)}.`,
+  };
   if (s.stage === "draft") {
     return {
-      stage: "registration_open",
-      label: "Open registration",
-      confirm: "Open registration",
-      message: `Every chapter is notified and can register ambassadors until ${formatDate(s.registrationDeadline)}.${
-        s.fee > 0 ? ` They pay ${naira(s.fee)} for each boy they register and attach the proof; you confirm it under Payments.` : ""
-      }`,
+      primary: {
+        stage: "registration_open",
+        label: "Open registration",
+        confirm: "Open registration",
+        message: `Every chapter is notified and can register ambassadors until ${formatDate(s.registrationDeadline)}.${
+          s.fee > 0 ? ` They pay ${naira(s.fee)} for each boy they register and attach the proof; finance verifies it.` : ""
+        }`,
+      },
+      secondary: null,
     };
   }
   if (s.stage === "registration_open") {
     return {
-      stage: "registration_closed",
-      label: "Close registration",
-      confirm: "Close registration",
-      message: "Chapters can no longer add or remove candidates. You can reopen it later if needed.",
+      primary: {
+        stage: "registration_closed",
+        label: "Close registration",
+        confirm: "Close registration",
+        message: "Chapters can no longer add or remove candidates. You can reopen it later if needed.",
+      },
+      secondary: null,
     };
   }
   if (s.stage === "registration_closed") {
     return {
-      stage: "registration_open",
-      label: "Reopen registration",
-      confirm: "Reopen registration",
-      message: `Chapters can register and remove candidates again until ${formatDate(s.registrationDeadline)}.`,
+      primary: {
+        stage: "results_entry",
+        label: "Start results entry",
+        confirm: "Start results entry",
+        message:
+          "The candidate list is fixed from here. Record each candidate's attendance and score by uploading the results template or one at a time. Chapters don't see marks until you publish.",
+      },
+      secondary: reopen,
     };
   }
+  if (s.stage === "results_entry") {
+    const r = detail?.summary.results;
+    return {
+      primary: {
+        stage: "publish",
+        label: "Publish results",
+        confirm: "Publish results",
+        message: r
+          ? `With a pass mark of ${s.passMark}: ${r.passed} passed, ${r.failed} failed, ${r.absent} absent. Everyone who passed moves up to the rank he sat for, the marks lock and each chapter is told its results. This can't be undone.`
+          : "",
+      },
+      secondary: {
+        stage: "registration_closed",
+        label: "Back to registration",
+        confirm: "Go back to registration closed",
+        message: "Results entry stops. Marks already recorded are kept, and you can reopen registration from there.",
+      },
+    };
+  }
+  return { primary: null, secondary: null };
+}
+
+/** Why results can't be published yet, if they can't. */
+function publishBlocker(s: RankingSession, detail?: RankingSessionDetail) {
+  const r = detail?.summary.results;
+  if (!r) return "Results are still loading.";
+  if (r.total === 0) return "There are no candidates in this session.";
+  if (s.passMark == null) return "Set the pass mark first.";
+  const missing = r.total - r.recorded;
+  if (missing > 0) return `${missing} candidate${missing === 1 ? " has" : "s have"} no result yet. Filter by "Not recorded" to find them.`;
   return null;
 }
 
 /**
  * Ranking (ranking officers and super admins). One page per examination
  * year: its stage and details, candidates, and the fee payments chapters
- * send with their registrations (verified by finance).
- * Results and awards will join as tabs here.
+ * send with their registrations (verified by finance). From results entry
+ * on, a results panel sits above the candidates, whose list gains score
+ * and result columns.
  */
 export default function RankingPage() {
   const allowed = canManageRanking(useCurrentUser((s) => s.user));
@@ -102,7 +167,10 @@ export default function RankingPage() {
   const [confirm, setConfirm] = useState<StageAction | null>(null);
   const [deleting, setDeleting] = useState(false);
   const setStage = useSetRankingStage();
+  const publish = usePublishResults();
   const remove = useDeleteRankingSession();
+  const [entering, setEntering] = useState<RankingRegistration | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const setParam = (key: string, value: string | null) =>
     setParams(
@@ -128,11 +196,28 @@ export default function RankingPage() {
     );
   }
 
+  const askStage = (action: StageAction) => {
+    const blocker = action.stage === "publish" && session ? publishBlocker(session, detail) : null;
+    if (blocker) return errorToast(blocker, "Not ready to publish");
+    setConfirm(action);
+  };
+
   const runStage = async () => {
     if (!confirm || !session) return;
     try {
-      await setStage.mutateAsync({ id: session.id, stage: confirm.stage });
-      successToast(confirm.stage === "registration_open" ? "Registration is open. Chapters have been notified." : "Registration is closed.");
+      if (confirm.stage === "publish") {
+        const { summary: done } = await publish.mutateAsync(session.id);
+        successToast(`Results published. ${done.passed} passed and ${done.promoted} moved up a rank. Chapters have been told.`);
+      } else {
+        await setStage.mutateAsync({ id: session.id, stage: confirm.stage });
+        successToast(
+          confirm.stage === "registration_open"
+            ? "Registration is open. Chapters have been notified."
+            : confirm.stage === "results_entry"
+              ? "Results entry started."
+              : "Registration is closed.",
+        );
+      }
       setConfirm(null);
     } catch (err) {
       errorToast((err as { message?: string })?.message ?? "Unable to change the stage.", "Not changed");
@@ -151,7 +236,7 @@ export default function RankingPage() {
     }
   };
 
-  const action = session ? stageAction(session) : null;
+  const { primary: action, secondary } = session ? stageActions(session, detail) : { primary: null, secondary: null };
   const summary = detail?.summary;
   const pendingCount = detail?.payments.filter((p) => p.status === "pending").length ?? 0;
   const editable = session && session.stage !== "published" && session.stage !== "archived";
@@ -261,9 +346,19 @@ export default function RankingPage() {
                     Edit details
                   </Button>
                 ) : null}
+                {secondary ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="border-white/25 bg-transparent text-white hover:bg-white/10"
+                    onClick={() => askStage(secondary)}
+                  >
+                    {secondary.label}
+                  </Button>
+                ) : null}
                 {action ? (
-                  <Button type="button" className="bg-gold text-primary hover:bg-gold/90" onClick={() => setConfirm(action)}>
-                    {action.stage === "registration_open" ? <LuLockOpen size={15} aria-hidden /> : <LuLock size={15} aria-hidden />}
+                  <Button type="button" className="bg-gold text-primary hover:bg-gold/90" onClick={() => askStage(action)}>
+                    <StageIcon stage={action.stage} />
                     {action.label}
                   </Button>
                 ) : null}
@@ -312,6 +407,10 @@ export default function RankingPage() {
             </ul>
           ) : null}
 
+          {detail && isResultsStage(session.stage) ? (
+            <ResultsPanel detail={detail} onUpload={() => setUploading(true)} />
+          ) : null}
+
           <ViewTabs
             aria-label="Ranking views"
             tabs={[
@@ -322,7 +421,7 @@ export default function RankingPage() {
             onChange={(t) => setParam("tab", t === "candidates" ? null : t)}
           />
           {tab === "candidates" ? (
-            <CandidatesTable key={session.id} detail={detail} isLoading={loadingDetail} />
+            <CandidatesTable key={session.id} detail={detail} isLoading={loadingDetail} onEnterResult={setEntering} />
           ) : (
             <RankingPaymentsTable key={session.id} detail={detail} isLoading={loadingDetail} />
           )}
@@ -342,10 +441,20 @@ export default function RankingPage() {
         message={confirm?.message ?? ""}
         confirmLabel={confirm?.confirm}
         tone="accent"
-        loading={setStage.isPending}
+        loading={setStage.isPending || publish.isPending}
         onClose={() => setConfirm(null)}
         onConfirm={runStage}
       />
+      <ResultDrawer registration={entering} passMark={session?.passMark ?? null} onClose={() => setEntering(null)} />
+      {session && detail ? (
+        <UploadResultsDrawer
+          open={uploading}
+          session={session}
+          registrations={detail.registrations}
+          onClose={() => setUploading(false)}
+        />
+      ) : null}
+
       <ConfirmDialog
         isOpen={deleting}
         title="Delete session?"
@@ -356,6 +465,18 @@ export default function RankingPage() {
       />
     </div>
   );
+}
+
+function StageIcon({ stage }: { stage: StageTarget }) {
+  const Icon =
+    stage === "registration_open"
+      ? LuLockOpen
+      : stage === "results_entry"
+        ? LuClipboardPen
+        : stage === "publish"
+          ? LuMegaphone
+          : LuLock;
+  return <Icon size={15} aria-hidden />;
 }
 
 function Fact({ icon: Icon, label, children }: { icon: typeof LuWallet; label: string; children: ReactNode }) {

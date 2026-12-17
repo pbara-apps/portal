@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { LuArrowRight, LuDownload, LuFileText, LuReceipt, LuTrash2, LuUsers } from "react-icons/lu";
+import { LuArrowRight, LuClipboardPen, LuDownload, LuFileText, LuReceipt, LuTrash2, LuUsers } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -17,15 +17,21 @@ import { useRemoveRankingRegistration } from "@/lib/api/ranking";
 import { cn } from "@/lib/utils";
 import { naira } from "@/types/finance";
 import {
+  candidateResult,
+  isResultsStage,
   RANKING_PAYMENT_CLASSES,
   RANKING_PAYMENT_LABELS,
+  RANKING_RESULT_LABELS,
+  type RankingResult,
   type RankingPayment,
   type RankingPaymentStatus,
   type RankingRegistration,
   type RankingSessionDetail,
 } from "@/types/ranking";
+import { ResultPill } from "./ResultPill";
 
 const ALL = "all";
+const NOT_RECORDED = "none";
 
 function PaymentPill({ status }: { status: RankingPaymentStatus }) {
   return (
@@ -55,6 +61,42 @@ function RankStep({ r }: { r: RankingRegistration }) {
       <span className="font-medium text-foreground">{r.examRank.name}</span>
     </span>
   );
+}
+
+/** Score and result columns, shown from results entry on. */
+function resultColumns(passMark: number | null, published: boolean): DataTableColumn<RankingRegistration>[] {
+  return [
+    {
+      id: "score",
+      header: "Score",
+      sortable: true,
+      align: "end",
+      className: "w-24",
+      cell: (r) =>
+        r.attended === false ? (
+          <span className="text-xs text-muted">Absent</span>
+        ) : r.score != null ? (
+          <span className="font-medium tabular-nums text-foreground">{r.score}</span>
+        ) : (
+          <span className="text-xs text-muted">—</span>
+        ),
+    },
+    {
+      id: "result",
+      header: "Result",
+      className: "w-32",
+      cell: (r) => {
+        const result = candidateResult(r, passMark);
+        if (!result) return <span className="text-xs text-muted">Not recorded</span>;
+        return (
+          <div className="space-y-0.5">
+            <ResultPill result={result} provisional={!published} />
+            {r.promoted ? <span className="block text-[11px] text-success">Promoted</span> : null}
+          </div>
+        );
+      },
+    },
+  ];
 }
 
 const CANDIDATE_COLUMNS: DataTableColumn<RankingRegistration>[] = [
@@ -101,14 +143,32 @@ const CANDIDATE_COLUMNS: DataTableColumn<RankingRegistration>[] = [
  * Every candidate in the session: search, filter by chapter or exam rank,
  * export what's shown, and remove one while registration stages last.
  */
-export function CandidatesTable({ detail, isLoading }: { detail?: RankingSessionDetail; isLoading: boolean }) {
+export function CandidatesTable({
+  detail,
+  isLoading,
+  onEnterResult,
+}: {
+  detail?: RankingSessionDetail;
+  isLoading: boolean;
+  onEnterResult: (registration: RankingRegistration) => void;
+}) {
   const registrations = useMemo(() => detail?.registrations ?? [], [detail]);
   const [chapterId, setChapterId] = useState(ALL);
   const [rankId, setRankId] = useState(ALL);
+  const [resultFilter, setResultFilter] = useState<RankingResult | typeof ALL | typeof NOT_RECORDED>(ALL);
   const [removing, setRemoving] = useState<RankingRegistration | null>(null);
   const remove = useRemoveRankingRegistration();
   const stage = detail?.session.stage;
   const canRemove = stage === "registration_open" || stage === "registration_closed";
+  const showResults = stage ? isResultsStage(stage) : false;
+  const enteringResults = stage === "results_entry";
+  const published = stage === "published" || stage === "archived";
+  const passMark = detail?.session.passMark ?? null;
+  const columns = useMemo(() => {
+    if (!showResults) return CANDIDATE_COLUMNS;
+    // Results replace the "registered" column.
+    return [...CANDIDATE_COLUMNS.filter((c) => c.id !== "registered"), ...resultColumns(passMark, published)];
+  }, [showResults, passMark, published]);
 
   const chapterOptions = useMemo(
     () => [...new Map(registrations.map((r) => [r.chapter.id, r.chapter.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
@@ -119,18 +179,30 @@ export function CandidatesTable({ detail, isLoading }: { detail?: RankingSession
     [registrations],
   );
 
-  const filtered = registrations.filter(
-    (r) => (chapterId === ALL || r.chapter.id === chapterId) && (rankId === ALL || r.examRank.id === rankId),
-  );
+  const filtered = registrations.filter((r) => {
+    if (chapterId !== ALL && r.chapter.id !== chapterId) return false;
+    if (rankId !== ALL && r.examRank.id !== rankId) return false;
+    if (resultFilter === ALL) return true;
+    const result = candidateResult(r, passMark);
+    return resultFilter === NOT_RECORDED ? result === null : result === resultFilter;
+  });
   const table = useClientTable({
     rows: filtered,
     searchText: (r) => `${r.candidateNumber} ${r.member.fullName} ${r.member.ranNumber ?? ""} ${r.member.memberId ?? ""} ${r.chapter.name} ${r.church.name}`,
     sortValue: (r, column) =>
-      column === "name" ? r.member.fullName : column === "chapter" ? r.chapter.name : column === "rank" ? r.examRank.name : r.candidateNumber,
+      column === "name"
+        ? r.member.fullName
+        : column === "chapter"
+          ? r.chapter.name
+          : column === "rank"
+            ? r.examRank.name
+            : column === "score"
+              ? (r.score ?? -1)
+              : r.candidateNumber,
     initialSort: { column: "number", direction: "ascending" },
-    resetKey: `${chapterId}|${rankId}`,
+    resetKey: `${chapterId}|${rankId}|${resultFilter}`,
   });
-  const filtering = table.query.trim() !== "" || chapterId !== ALL || rankId !== ALL;
+  const filtering = table.query.trim() !== "" || chapterId !== ALL || rankId !== ALL || resultFilter !== ALL;
   // Exports follow the search, filters and sort, so a single chapter's list is one click away.
   const exportRows = table.filteredRows;
   const exportLabel = chapterId !== ALL ? chapterOptions.find(([id]) => id === chapterId)?.[1] : undefined;
@@ -179,6 +251,22 @@ export function CandidatesTable({ detail, isLoading }: { detail?: RankingSession
                 ))}
               </SelectContent>
             </Select>
+            {showResults ? (
+              <Select value={resultFilter} onValueChange={(v) => setResultFilter(v as typeof resultFilter)}>
+                <SelectTrigger aria-label="Result" className="sm:w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All results</SelectItem>
+                  {(Object.keys(RANKING_RESULT_LABELS) as RankingResult[]).map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {RANKING_RESULT_LABELS[r]}
+                    </SelectItem>
+                  ))}
+                  {published ? null : <SelectItem value={NOT_RECORDED}>Not recorded</SelectItem>}
+                </SelectContent>
+              </Select>
+            ) : null}
           </>
         }
         actions={
@@ -208,7 +296,7 @@ export function CandidatesTable({ detail, isLoading }: { detail?: RankingSession
       />
       <DataTable
         aria-label="Ranking candidates"
-        columns={CANDIDATE_COLUMNS}
+        columns={columns}
         rows={table.pageRows}
         getRowId={(r) => r.id}
         getRowLabel={(r) => r.member.fullName}
@@ -223,7 +311,14 @@ export function CandidatesTable({ detail, isLoading }: { detail?: RankingSession
                   actions={[{ label: "Remove candidate", icon: LuTrash2, danger: true, onAction: () => setRemoving(r) }]}
                 />
               )
-            : undefined
+            : enteringResults
+              ? (r) => (
+                  <RowActions
+                    label={`Actions for ${r.member.fullName}`}
+                    actions={[{ label: "Enter result", icon: LuClipboardPen, onAction: () => onEnterResult(r) }]}
+                  />
+                )
+              : undefined
         }
         renderCard={(r) => (
           <div className="space-y-2">
@@ -232,7 +327,16 @@ export function CandidatesTable({ detail, isLoading }: { detail?: RankingSession
               <span className="font-mono text-foreground">{r.candidateNumber}</span>
               <RankStep r={r} />
               <span>{r.chapter.name}</span>
-              {r.payment ? <PaymentPill status={r.payment.status} /> : null}
+              {showResults ? (
+                <>
+                  {r.score != null ? <span className="tabular-nums text-foreground">{r.score}</span> : null}
+                  {candidateResult(r, passMark) ? (
+                    <ResultPill result={candidateResult(r, passMark) as RankingResult} provisional={!published} />
+                  ) : null}
+                </>
+              ) : r.payment ? (
+                <PaymentPill status={r.payment.status} />
+              ) : null}
             </div>
           </div>
         )}

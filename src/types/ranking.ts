@@ -27,6 +27,9 @@ export interface RankingSession {
   venue: string | null;
   instructions: string | null;
   stage: RankingStage;
+  /** Lowest passing score out of 100; set before publishing. */
+  passMark: number | null;
+  publishedAt: string | null;
   openedAt: string | null;
   closedAt: string | null;
   counts: { candidates: number; chapters: number };
@@ -42,11 +45,50 @@ export interface RankingRegistration {
   chapter: Named;
   fromRank: Named;
   examRank: Named & { category: string };
+  /** null until recorded; an absent candidate has no score. */
+  attended: boolean | null;
+  /** Total score out of 100. */
+  score: number | null;
+  /** Set when results are published. */
+  result: RankingResult | null;
+  /** Publishing moved him up to his exam rank. */
+  promoted: boolean;
   /** The batch payment covering him; null when the session is free. */
   payment: { id: string; status: RankingPaymentStatus } | null;
   registeredBy: string | null;
   createdAt: string;
 }
+
+export type RankingResult = "passed" | "failed" | "absent";
+
+export const RANKING_RESULT_LABELS: Record<RankingResult, string> = {
+  passed: "Passed",
+  failed: "Failed",
+  absent: "Absent",
+};
+
+export const RANKING_RESULT_CLASSES: Record<RankingResult, string> = {
+  passed: "bg-emerald-100 text-emerald-700",
+  failed: "bg-rose-100 text-rose-700",
+  absent: "bg-slate-100 text-slate-700",
+};
+
+/**
+ * A candidate's result: the published one, or (during results entry) what
+ * it would be under the pass mark. null while nothing is recorded.
+ */
+export function candidateResult(r: Pick<RankingRegistration, "attended" | "score" | "result">, passMark: number | null) {
+  if (r.result) return r.result;
+  if (r.attended === false) return "absent";
+  if (r.attended !== true || r.score == null || passMark == null) return null;
+  return r.score >= passMark ? "passed" : "failed";
+}
+
+export const hasResult = (r: Pick<RankingRegistration, "attended" | "score">) =>
+  r.attended === false || (r.attended === true && r.score != null);
+
+/** Ranking results stages: marks are being entered or are out. */
+export const isResultsStage = (stage: RankingStage) => stage === "results_entry" || stage === "published" || stage === "archived";
 
 export type RankingPaymentStatus = "pending" | "verified" | "rejected";
 
@@ -102,6 +144,8 @@ export interface RankingSummary {
   chapters: number;
   byRank: { rank: string; order: number; count: number }[];
   fees: RankingFeeTotals;
+  /** Results recorded so far, and passed/failed/absent under the pass mark (final once published). */
+  results: { total: number; recorded: number; passed: number; failed: number; absent: number };
 }
 
 export interface RankingSessionDetail {
@@ -120,6 +164,7 @@ export type SessionInput = {
   examDate?: string | null;
   venue?: string | null;
   instructions?: string | null;
+  passMark?: number | null;
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- API payloads are mapped field by field below. */
@@ -137,6 +182,8 @@ export function mapRankingSession(raw: any): RankingSession {
     venue: raw.venue ?? null,
     instructions: raw.instructions ?? null,
     stage: raw.stage,
+    passMark: raw.passMark ?? null,
+    publishedAt: raw.publishedAt ?? null,
     openedAt: raw.openedAt ?? null,
     closedAt: raw.closedAt ?? null,
     counts: raw.counts ?? { candidates: 0, chapters: 0 },
@@ -158,6 +205,10 @@ export function mapRankingRegistration(raw: any): RankingRegistration {
     chapter: named(raw.chapter),
     fromRank: named(raw.fromRank),
     examRank: { ...named(raw.examRank), category: raw.examRank?.category ?? "" },
+    attended: raw.attended ?? null,
+    score: raw.score ?? null,
+    result: raw.result ?? null,
+    promoted: raw.promoted === true,
     payment: raw.payment ? { id: idOf(raw.payment), status: raw.payment.status } : null,
     registeredBy: raw.registeredBy?.name ?? null,
     createdAt: raw.createdAt,

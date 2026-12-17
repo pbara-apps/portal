@@ -3,27 +3,27 @@
 
 /*
  * PBA design tokens.
- * Brand values come from pbara-web (navy, gold, ivory, Plus Jakarta Sans).
+ * Brand values come from pbara-web (navy, gold, Plus Jakarta Sans); neutrals are cool blue-white.
  * HeroUI reads the semantic variables in :root; the @theme block exposes the
  * brand names the app already uses (bg-primary, text-text-muted, ...).
  * Kept unlayered so it overrides HeroUI's default theme layer.
  */
 :root {
   /* Base */
-  --background: #f8f8f9;
+  --background: #f3f5fa;
   --foreground: #05061f;
-  --muted: #61637a;
+  --muted: #5b6280;
 
   /* Surfaces */
   --surface: #ffffff;
   --surface-foreground: var(--foreground);
-  --surface-secondary: #f4f3ee;
-  --surface-tertiary: #eeede7;
+  --surface-secondary: #eef1f8;
+  --surface-tertiary: #e5e9f3;
   --overlay: #ffffff;
   --overlay-foreground: var(--foreground);
 
   /* Interactive */
-  --default: #f1f1f6;
+  --default: #edf0f7;
   --default-foreground: #05061f;
   --accent: #080935;
   --accent-foreground: #ffffff;
@@ -39,14 +39,14 @@
   --danger-foreground: #ffffff;
 
   /* Lines */
-  --border: #e5e4eb;
-  --separator: #ecebf0;
+  --border: #e0e5ef;
+  --separator: #e8ecf4;
 
   /* Fields */
   --field-background: #ffffff;
   --field-foreground: var(--foreground);
-  --field-placeholder: #8a8ca0;
-  --field-border: #dcdbe3;
+  --field-placeholder: #8890a8;
+  --field-border: #d6dce8;
   --field-border-width: 1px;
   --field-radius: 0.5rem;
 
@@ -76,14 +76,14 @@
   --color-ink: #05061f;
   --color-gold: #d4af36;
   --color-gold-soft: #e4c766;
-  --color-mist: #f1f1f6;
+  --color-mist: #edf0f7;
   /* Sidebar: a shade deeper than primary so the navy reads as a surface. */
   --color-sidebar: #070928;
 
   /* Text */
   --color-text-dark: #05061f;
-  --color-text-muted: #61637a;
-  --color-line: #e5e4eb;
+  --color-text-muted: #5b6280;
+  --color-line: #e0e5ef;
 
   /* Typography */
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
