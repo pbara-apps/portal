@@ -2,9 +2,9 @@ import { useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import type { ShellConfig } from "@/components/layout/types";
-import { isFeatureEnabled } from "@/config/features";
 import { AreaSwitch } from "@/components/shared/AreaSwitch";
 import { NotificationBell } from "@/components/shared/NotificationBell";
+import { useAdminAccess } from "@/hooks/useAdminAccess";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { useProfile } from "@/lib/api/auth";
 import { useRecruitmentPendingCount } from "@/lib/api/chapter-admin";
@@ -12,7 +12,7 @@ import { useGetUnreadMessageCount } from "@/lib/api/message";
 import { adminNotifications } from "@/lib/api/notification";
 import { useGetPendingRegistrationCount } from "@/lib/api/registration";
 import { signOutEverywhere } from "@/lib/auth/session";
-import { canManageRanking, ROLE_LABELS } from "@/types/user";
+import { ROLE_LABELS } from "@/types/user";
 import { GlobalDrawer } from "../drawers/GlobalDrawer";
 import { adminAccountLinks, adminNavGroups, isNavActive } from "./nav";
 
@@ -21,13 +21,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const user = useCurrentUser((s) => s.user);
   const superAdmin = user?.role === "super_admin";
-  const rankingAccess = canManageRanking(user);
-  // Keeps the signed-in user's role and finance access up to date.
+  const can = useAdminAccess();
+  // Keeps the signed-in user's role, duties and page access up to date.
   useProfile(true);
 
-  const { data: unread = 0 } = useGetUnreadMessageCount();
-  const { data: pendingRegistrations = 0 } = useGetPendingRegistrationCount();
-  const { data: pendingRecruitment = 0 } = useRecruitmentPendingCount();
+  // Counts only for pages the account can open (the API refuses the rest).
+  const { data: unread = 0 } = useGetUnreadMessageCount(can("admin.messages"));
+  const { data: pendingRegistrations = 0 } = useGetPendingRegistrationCount(can("admin.registrations"));
+  const { data: pendingRecruitment = 0 } = useRecruitmentPendingCount(can("admin.recruitment"));
 
   const config = useMemo<ShellConfig>(() => {
     const badges: Record<string, number> = {
@@ -45,10 +46,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         .map((group) => ({
           ...group,
           items: group.items
-            .filter((item) => !item.feature || isFeatureEnabled(item.feature))
+            .filter((item) => !item.feature || can(item.feature))
             .filter((item) => !item.superAdminOnly || superAdmin)
-            .filter((item) => !item.rankingOnly || rankingAccess)
-            .map(({ superAdminOnly: _, rankingOnly: __, feature: ___, ...item }) => ({ ...item, badge: badges[item.href] })),
+            .map(({ superAdminOnly: _, feature: __, ...item }) => ({ ...item, badge: badges[item.href] })),
         }))
         .filter((group) => group.items.length > 0),
       account: {
@@ -64,7 +64,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         navigate("/login", { replace: true });
       },
     };
-  }, [user, superAdmin, rankingAccess, unread, pendingRegistrations, pendingRecruitment, navigate]);
+  }, [user, superAdmin, can, unread, pendingRegistrations, pendingRecruitment, navigate]);
 
   return (
     <AppShell

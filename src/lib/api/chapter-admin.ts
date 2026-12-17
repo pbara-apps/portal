@@ -105,8 +105,9 @@ export const useRecruitmentRequests = (params: RecruitmentParams) =>
   });
 
 /** Members awaiting review — shown as the sidebar badge. */
-export const useRecruitmentPendingCount = () =>
+export const useRecruitmentPendingCount = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: chapterAdminKeys.pendingCount,
     queryFn: async () => {
       const res = await http.get("/chapter-admin/recruitment/pending-count");

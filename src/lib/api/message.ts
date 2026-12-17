@@ -21,8 +21,9 @@ export const useGetMessages = () =>
     },
   });
 
-export const useGetUnreadMessageCount = () =>
+export const useGetUnreadMessageCount = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: messageKeys.unreadCount,
     queryFn: async () => {
       const res = await http.get("/message/unread-count");

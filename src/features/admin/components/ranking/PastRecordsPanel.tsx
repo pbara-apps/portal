@@ -69,7 +69,7 @@ const COLUMNS: DataTableColumn<RankingRecord>[] = [
  * Reference only: they feed the history above and never change anyone's
  * rank. A year is uploaded whole and deleted whole.
  */
-export function PastRecordsPanel() {
+export function PastRecordsPanel({ canManage }: { canManage: boolean }) {
   const [year, setYear] = useState<string>(ALL);
   const { data, isLoading, isError, refetch } = usePastRecords(year === ALL ? undefined : Number(year));
   const { data: ranks = [] } = useGetRanks();
@@ -103,14 +103,16 @@ export function PastRecordsPanel() {
       title="Past records"
       description="Results from exams before the portal, for reference. They count in the history but never change anyone's rank."
       action={
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => downloadRecordsTemplate(ranks.map((r) => r.name))}>
-            <LuDownload size={14} aria-hidden /> Template
-          </Button>
-          <Button type="button" size="sm" onClick={() => setUploading(true)}>
-            <LuUpload size={14} aria-hidden /> Upload
-          </Button>
-        </div>
+        canManage ? (
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => downloadRecordsTemplate(ranks.map((r) => r.name))}>
+              <LuDownload size={14} aria-hidden /> Template
+            </Button>
+            <Button type="button" size="sm" onClick={() => setUploading(true)}>
+              <LuUpload size={14} aria-hidden /> Upload
+            </Button>
+          </div>
+        ) : undefined
       }
       bodyClassName="space-y-4"
     >
@@ -123,14 +125,16 @@ export function PastRecordsPanel() {
             >
               <span className="tabular-nums text-foreground">{y.year}</span>
               <span className="text-xs tabular-nums text-muted">{y.count}</span>
-              <button
-                type="button"
-                onClick={() => setDeleting(y.year)}
-                aria-label={`Delete past records for ${y.year}`}
-                className="flex size-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <LuTrash2 size={12} aria-hidden />
-              </button>
+              {canManage ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleting(y.year)}
+                  aria-label={`Delete past records for ${y.year}`}
+                  className="flex size-6 items-center justify-center rounded-full text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <LuTrash2 size={12} aria-hidden />
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

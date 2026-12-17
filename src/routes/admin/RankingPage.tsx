@@ -8,6 +8,7 @@ import {
   LuClipboardPen,
   LuHourglass,
   LuMegaphone,
+  LuEye,
   LuLock,
   LuLockOpen,
   LuMapPin,
@@ -156,8 +157,9 @@ function publishBlocker(s: RankingSession, detail?: RankingSessionDetail) {
  * and result columns.
  */
 export default function RankingPage() {
-  const allowed = canManageRanking(useCurrentUser((s) => s.user));
-  const { data: sessions = [], isLoading: loadingSessions, isError, refetch } = useRankingSessions(allowed);
+  // Who can open the page is set on Roles & access; only ranking officers change anything.
+  const canManage = canManageRanking(useCurrentUser((s) => s.user));
+  const { data: sessions = [], isLoading: loadingSessions, isError, refetch } = useRankingSessions();
   const [params, setParams] = useSearchParams();
   const requestedTab = TABS.find((t) => t === params.get("tab")) ?? "candidates";
   // Default to the session open for registration, else the newest.
@@ -191,19 +193,6 @@ export default function RankingPage() {
       },
       { replace: true },
     );
-
-  if (!allowed) {
-    return (
-      <div className="min-w-0 space-y-6">
-        <PageHeader title="Ranking" />
-        <EmptyState
-          icon={LuLock}
-          title="Ranking officers only"
-          description="Ask a super admin to give your account ranking access."
-        />
-      </div>
-    );
-  }
 
   const askStage = (action: StageAction) => {
     const blocker = action.stage === "publish" && session ? publishBlocker(session, detail) : null;
@@ -271,10 +260,12 @@ export default function RankingPage() {
                 </SelectContent>
               </Select>
             ) : null}
-            <Button type="button" variant={sessions.length ? "outline" : "default"} onClick={() => setDrawer("new")}>
-              <LuPlus size={16} aria-hidden />
-              New session
-            </Button>
+            {canManage ? (
+              <Button type="button" variant={sessions.length ? "outline" : "default"} onClick={() => setDrawer("new")}>
+                <LuPlus size={16} aria-hidden />
+                New session
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -296,15 +287,21 @@ export default function RankingPage() {
           <EmptyState
             icon={LuMedal}
             title="No ranking sessions yet"
-            description="Create this year's session, set the fee and deadline, then open registration for chapters. Results of earlier exams can go under Past records below."
+            description={
+              canManage
+                ? "Create this year's session, set the fee and deadline, then open registration for chapters. Results of earlier exams can go under Past records below."
+                : "The ranking officer hasn't created a session yet."
+            }
             action={
-              <Button type="button" onClick={() => setDrawer("new")}>
-                <LuPlus size={15} aria-hidden />
-                Create session
-              </Button>
+              canManage ? (
+                <Button type="button" onClick={() => setDrawer("new")}>
+                  <LuPlus size={15} aria-hidden />
+                  Create session
+                </Button>
+              ) : undefined
             }
           />
-          <HistoryView />
+          <HistoryView canManage={canManage} />
         </>
       ) : (
         <>
@@ -340,41 +337,47 @@ export default function RankingPage() {
                   ) : null}
                 </dl>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {session.stage === "draft" ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="text-white hover:bg-white/10"
-                    onClick={() => setDeleting(true)}
-                    aria-label="Delete session"
-                  >
-                    <LuTrash2 size={15} aria-hidden />
-                  </Button>
-                ) : null}
-                {editable ? (
-                  <Button type="button" variant="outline" className="border-white/25 bg-transparent text-white hover:bg-white/10" onClick={() => setDrawer("edit")}>
-                    <LuPencil size={15} aria-hidden />
-                    Edit details
-                  </Button>
-                ) : null}
-                {secondary ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="border-white/25 bg-transparent text-white hover:bg-white/10"
-                    onClick={() => askStage(secondary)}
-                  >
-                    {secondary.label}
-                  </Button>
-                ) : null}
-                {action ? (
-                  <Button type="button" className="bg-gold text-primary hover:bg-gold/90" onClick={() => askStage(action)}>
-                    <StageIcon stage={action.stage} />
-                    {action.label}
-                  </Button>
-                ) : null}
-              </div>
+              {canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  {session.stage === "draft" ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="text-white hover:bg-white/10"
+                      onClick={() => setDeleting(true)}
+                      aria-label="Delete session"
+                    >
+                      <LuTrash2 size={15} aria-hidden />
+                    </Button>
+                  ) : null}
+                  {editable ? (
+                    <Button type="button" variant="outline" className="border-white/25 bg-transparent text-white hover:bg-white/10" onClick={() => setDrawer("edit")}>
+                      <LuPencil size={15} aria-hidden />
+                      Edit details
+                    </Button>
+                  ) : null}
+                  {secondary ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="border-white/25 bg-transparent text-white hover:bg-white/10"
+                      onClick={() => askStage(secondary)}
+                    >
+                      {secondary.label}
+                    </Button>
+                  ) : null}
+                  {action ? (
+                    <Button type="button" className="bg-gold text-primary hover:bg-gold/90" onClick={() => askStage(action)}>
+                      <StageIcon stage={action.stage} />
+                      {action.label}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-white/10 px-3 py-1 text-xs text-white/75">
+                  <LuEye size={13} aria-hidden /> View only · ranking officers make changes
+                </span>
+              )}
             </div>
           </section>
 
@@ -420,7 +423,7 @@ export default function RankingPage() {
           ) : null}
 
           {detail && isResultsStage(session.stage) && tab !== "history" ? (
-            <ResultsPanel detail={detail} onUpload={() => setUploading(true)} />
+            <ResultsPanel detail={detail} canManage={canManage} onUpload={() => setUploading(true)} />
           ) : null}
 
           <ViewTabs
@@ -435,13 +438,19 @@ export default function RankingPage() {
             onChange={(t) => setParam("tab", t === "candidates" ? null : t)}
           />
           {tab === "candidates" ? (
-            <CandidatesTable key={session.id} detail={detail} isLoading={loadingDetail} onEnterResult={setEntering} />
+            <CandidatesTable
+              key={session.id}
+              detail={detail}
+              isLoading={loadingDetail}
+              canManage={canManage}
+              onEnterResult={setEntering}
+            />
           ) : tab === "payments" ? (
             <RankingPaymentsTable key={session.id} detail={detail} isLoading={loadingDetail} />
           ) : tab === "awards" && detail ? (
-            <AwardsTab detail={detail} />
+            <AwardsTab detail={detail} canManage={canManage} />
           ) : tab === "history" ? (
-            <HistoryView />
+            <HistoryView canManage={canManage} />
           ) : null}
         </>
       )}
@@ -486,7 +495,7 @@ export default function RankingPage() {
 }
 
 /** The session's best candidates, and whether chapters can see them. */
-function AwardsTab({ detail }: { detail: RankingSessionDetail }) {
+function AwardsTab({ detail, canManage }: { detail: RankingSessionDetail; canManage: boolean }) {
   const share = useSetAwardsShared();
   const { session, awards } = detail;
 
@@ -516,7 +525,7 @@ function AwardsTab({ detail }: { detail: RankingSessionDetail }) {
         <Switch
           checked={session.awardsShared}
           onCheckedChange={toggle}
-          disabled={share.isPending}
+          disabled={share.isPending || !canManage}
           aria-label="Share awards with chapters"
         />
       </label>

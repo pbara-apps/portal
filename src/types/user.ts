@@ -9,6 +9,11 @@ export interface UserType {
   isFinance?: boolean;
   /** Ranking officer: runs the ranking examination. */
   isRanking?: boolean;
+  /**
+   * Admin pages this account can open, as the super admin set them on
+   * Accounts › Roles & access. Undefined until the profile has loaded.
+   */
+  features?: string[];
   /** False until the one-time password has been replaced. */
   hasChangedPassword?: boolean;
   /** Linked executive profile, if this login belongs to an executive. */
@@ -61,6 +66,17 @@ export function canApprovePayments(user: FinanceActor) {
 /** The Ranking area: ranking officers and super admins. */
 export function canManageRanking(user: { role?: string | null; isRanking?: boolean } | null | undefined) {
   return !!user && (user.isRanking === true || user.role === "super_admin");
+}
+
+/**
+ * Whether the account can open an admin page (feature key, e.g. "admin.dues").
+ * Super admins can open everything. While the list hasn't loaded, pages
+ * stay open (the API still refuses what isn't allowed).
+ */
+export function canAccess(user: { role?: string | null; features?: string[] } | null | undefined, feature: string) {
+  if (!user) return false;
+  if (user.role === "super_admin" || !user.features) return true;
+  return user.features.includes(feature);
 }
 
 export function isSuperAdmin(role?: string | null) {

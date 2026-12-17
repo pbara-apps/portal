@@ -146,10 +146,13 @@ const CANDIDATE_COLUMNS: DataTableColumn<RankingRegistration>[] = [
 export function CandidatesTable({
   detail,
   isLoading,
+  canManage,
   onEnterResult,
 }: {
   detail?: RankingSessionDetail;
   isLoading: boolean;
+  /** Ranking officers; others get no row actions. */
+  canManage: boolean;
   onEnterResult: (registration: RankingRegistration) => void;
 }) {
   const registrations = useMemo(() => detail?.registrations ?? [], [detail]);
@@ -159,9 +162,9 @@ export function CandidatesTable({
   const [removing, setRemoving] = useState<RankingRegistration | null>(null);
   const remove = useRemoveRankingRegistration();
   const stage = detail?.session.stage;
-  const canRemove = stage === "registration_open" || stage === "registration_closed";
+  const canRemove = canManage && (stage === "registration_open" || stage === "registration_closed");
   const showResults = stage ? isResultsStage(stage) : false;
-  const enteringResults = stage === "results_entry";
+  const enteringResults = canManage && stage === "results_entry";
   const published = stage === "published" || stage === "archived";
   const passMark = detail?.session.passMark ?? null;
   const columns = useMemo(() => {

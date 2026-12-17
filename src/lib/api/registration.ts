@@ -24,8 +24,9 @@ export const registrationKeys = {
   pendingCount: ["registrations", "pending-count"] as const,
 };
 
-export const useGetPendingRegistrationCount = () =>
+export const useGetPendingRegistrationCount = (enabled = true) =>
   useQuery({
+    enabled,
     queryKey: registrationKeys.pendingCount,
     queryFn: async () => {
       const res = await http.get("/registration/pending-count");

@@ -16,12 +16,14 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { RowActions } from "@/components/shared/RowActions";
 import { StatusPill } from "@/components/shared/StatusPill";
 import { TableToolbar } from "@/components/shared/TableToolbar";
+import { ViewTabs } from "@/components/shared/ViewTabs";
 import { TemporaryPasswordDialog } from "@/components/shared/TemporaryPasswordDialog";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CreateAccountDrawer, EditAccessDrawer } from "@/features/admin/components/accounts/AccountDrawers";
+import { RolesAccessPanel } from "@/features/admin/components/accounts/RolesAccessPanel";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import { PORTAL_ROLE_LABELS, type CredentialDelivery, type PortalRole } from "@/features/chapter/types";
 import { useClientTable } from "@/hooks/useClientTable";
@@ -48,6 +50,12 @@ function AccountStatus({ a }: { a: AdminAccount }) {
 
 type Confirm = { kind: "remove" | "resend"; account: AdminAccount } | null;
 type StatusFilter = "all" | "active" | "pending" | "removed";
+type View = "accounts" | "access";
+
+const VIEW_TABS: { id: View; label: string }[] = [
+  { id: "accounts", label: "Accounts" },
+  { id: "access", label: "Roles & access" },
+];
 
 /**
  * Accounts — who can sign in to the admin portal. Super admins only.
@@ -66,6 +74,7 @@ export default function AccountsPage() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [role, setRole] = useState<ExecutiveRole | "all">("all");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [view, setView] = useState<View>("accounts");
   const [tempPassword, setTempPassword] = useState<{ name: string; email: string; password: string } | null>(null);
 
   const table = useClientTable({
@@ -207,9 +216,13 @@ export default function AccountsPage() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Accounts"
-        description="Who can sign in to the admin portal, their role and finance access. Sign-in details are emailed automatically."
+        description={
+          view === "access"
+            ? "Choose which pages each role and duty sees in the admin portal."
+            : "Who can sign in to the admin portal, their role and finance access. Sign-in details are emailed automatically."
+        }
         meta={
-          !isLoading && !isError ? (
+          view === "accounts" && !isLoading && !isError ? (
             <p className="text-sm text-muted">
               <span className="font-medium tabular-nums text-foreground">{counts.active}</span> with access ·{" "}
               {counts.finance} finance
@@ -218,138 +231,148 @@ export default function AccountsPage() {
           ) : null
         }
         actions={
-          <Button type="button" onClick={() => setCreateOpen(true)}>
-            <LuPlus size={16} aria-hidden />
-            New account
-          </Button>
+          view === "accounts" ? (
+            <Button type="button" onClick={() => setCreateOpen(true)}>
+              <LuPlus size={16} aria-hidden />
+              New account
+            </Button>
+          ) : undefined
         }
       />
 
-      <div className="space-y-3">
-        <TableToolbar
-          search={{ value: table.query, onChange: table.setQuery, placeholder: "Search name, email, office…" }}
-          filters={
-            <>
-              <Select value={role} onValueChange={(v) => setRole(v as ExecutiveRole | "all")}>
-                <SelectTrigger aria-label="Role">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All roles</SelectItem>
-                  {EXECUTIVE_ROLES.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
-                <SelectTrigger aria-label="Status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="pending">Awaiting first sign-in</SelectItem>
-                  <SelectItem value="removed">Access removed</SelectItem>
-                </SelectContent>
-              </Select>
-            </>
-          }
-        />
-        <DataTable
-          aria-label="Admin accounts"
-          columns={columns}
-          rows={table.pageRows}
-          getRowId={(a) => a.id}
-          isLoading={isLoading}
-          isError={isError}
-          errorMessage="We couldn't load accounts."
-          onRetry={() => refetch()}
-          sort={table.sort}
-          onSortChange={table.setSort}
-          onRowAction={(a) => a.id !== user?.id && hasAccess(a) && setEditing(a)}
-          rowActions={(a) => {
-            const isMe = a.id === user?.id;
-            const active = hasAccess(a);
-            return (
-              <RowActions
-                label={`Actions for ${a.name}`}
-                actions={[
-                  active && !isMe && { label: "Edit access", icon: LuSlidersHorizontal, tone: "accent", onAction: () => setEditing(a) },
-                  active && { label: "Send new one-time password", icon: LuKeyRound, tone: "warning", onAction: () => setConfirm({ kind: "resend", account: a }) },
-                  a.admin.active
-                    ? !isMe && { label: "Remove admin access", icon: LuUserX, danger: true, onAction: () => setConfirm({ kind: "remove", account: a }) }
-                    : { label: "Restore admin access", icon: LuUserCheck, tone: "success", onAction: () => setActive(a, true) },
-                ]}
-              />
-            );
-          }}
-          renderCard={(a) => (
-            <div className={cn("space-y-2", !hasAccess(a) && "opacity-70")}>
-              <div className="flex min-w-0 items-center gap-3">
-                <Avatar className="size-9">
-                  {a.admin.executive?.image ? <AvatarImage src={a.admin.executive.image} alt="" /> : null}
-                  <AvatarFallback>{initials(a.name)}</AvatarFallback>
-                </Avatar>
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{a.name}</p>
-                  <p className="truncate text-xs text-muted">{a.email}</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pl-12 text-xs text-muted">
-                <span>{ROLE_LABELS[a.admin.role]}</span>
-                {a.admin.isFinance ? <span>· Finance</span> : null}
-                {a.admin.isRanking ? <span>· Ranking</span> : null}
-                <AccountStatus a={a} />
-              </div>
-            </div>
-          )}
-          emptyState={
-            <EmptyState
-              icon={LuShieldCheck}
-              title={filtering ? "No accounts match your filters" : "No admin accounts yet"}
-              action={
-                filtering ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      table.setQuery("");
-                      setRole("all");
-                      setStatus("all");
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                ) : undefined
+      <ViewTabs aria-label="Accounts view" tabs={VIEW_TABS} value={view} onChange={setView} />
+
+      {view === "access" ? (
+        <RolesAccessPanel />
+      ) : (
+        <>
+          <div className="space-y-3">
+            <TableToolbar
+              search={{ value: table.query, onChange: table.setQuery, placeholder: "Search name, email, office…" }}
+              filters={
+                <>
+                  <Select value={role} onValueChange={(v) => setRole(v as ExecutiveRole | "all")}>
+                    <SelectTrigger aria-label="Role">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All roles</SelectItem>
+                      {EXECUTIVE_ROLES.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
+                    <SelectTrigger aria-label="Status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All statuses</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="pending">Awaiting first sign-in</SelectItem>
+                      <SelectItem value="removed">Access removed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </>
               }
             />
-          }
-          summary={`${table.total} account${table.total === 1 ? "" : "s"}`}
-          pagination={{ page: table.page, totalPages: table.totalPages, onPageChange: table.setPage }}
-          minWidth={760}
-        />
-      </div>
+            <DataTable
+              aria-label="Admin accounts"
+              columns={columns}
+              rows={table.pageRows}
+              getRowId={(a) => a.id}
+              isLoading={isLoading}
+              isError={isError}
+              errorMessage="We couldn't load accounts."
+              onRetry={() => refetch()}
+              sort={table.sort}
+              onSortChange={table.setSort}
+              onRowAction={(a) => a.id !== user?.id && hasAccess(a) && setEditing(a)}
+              rowActions={(a) => {
+                const isMe = a.id === user?.id;
+                const active = hasAccess(a);
+                return (
+                  <RowActions
+                    label={`Actions for ${a.name}`}
+                    actions={[
+                      active && !isMe && { label: "Edit access", icon: LuSlidersHorizontal, tone: "accent", onAction: () => setEditing(a) },
+                      active && { label: "Send new one-time password", icon: LuKeyRound, tone: "warning", onAction: () => setConfirm({ kind: "resend", account: a }) },
+                      a.admin.active
+                        ? !isMe && { label: "Remove admin access", icon: LuUserX, danger: true, onAction: () => setConfirm({ kind: "remove", account: a }) }
+                        : { label: "Restore admin access", icon: LuUserCheck, tone: "success", onAction: () => setActive(a, true) },
+                    ]}
+                  />
+                );
+              }}
+              renderCard={(a) => (
+                <div className={cn("space-y-2", !hasAccess(a) && "opacity-70")}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="size-9">
+                      {a.admin.executive?.image ? <AvatarImage src={a.admin.executive.image} alt="" /> : null}
+                      <AvatarFallback>{initials(a.name)}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{a.name}</p>
+                      <p className="truncate text-xs text-muted">{a.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-12 text-xs text-muted">
+                    <span>{ROLE_LABELS[a.admin.role]}</span>
+                    {a.admin.isFinance ? <span>· Finance</span> : null}
+                    {a.admin.isRanking ? <span>· Ranking</span> : null}
+                    <AccountStatus a={a} />
+                  </div>
+                </div>
+              )}
+              emptyState={
+                <EmptyState
+                  icon={LuShieldCheck}
+                  title={filtering ? "No accounts match your filters" : "No admin accounts yet"}
+                  action={
+                    filtering ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          table.setQuery("");
+                          setRole("all");
+                          setStatus("all");
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              }
+              summary={`${table.total} account${table.total === 1 ? "" : "s"}`}
+              pagination={{ page: table.page, totalPages: table.totalPages, onPageChange: table.setPage }}
+              minWidth={760}
+            />
+          </div>
 
-      <ul className="grid gap-3 sm:grid-cols-3" aria-label="How accounts work">
-        {[
-          { icon: LuShieldCheck, title: "One account per person", text: "Each email has one login. Adding access to an existing email keeps their password." },
-          { icon: LuKeyRound, title: "No typed passwords", text: "A one-time password is emailed. They choose their own at first sign-in." },
-          { icon: LuBadgeCheck, title: "Finance officers", text: "Only finance officers can verify or reject chapter payments. They need a linked executive." },
-        ].map(({ icon: Icon, title, text }) => (
-          <li key={title} className="flex gap-3 rounded-xl border border-border bg-surface p-4">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/15 text-[#8a6d12]">
-              <Icon size={16} aria-hidden />
-            </span>
-            <div>
-              <p className="text-sm font-medium text-foreground">{title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted">{text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+          <ul className="grid gap-3 sm:grid-cols-3" aria-label="How accounts work">
+            {[
+              { icon: LuShieldCheck, title: "One account per person", text: "Each email has one login. Adding access to an existing email keeps their password." },
+              { icon: LuKeyRound, title: "No typed passwords", text: "A one-time password is emailed. They choose their own at first sign-in." },
+              { icon: LuBadgeCheck, title: "Finance officers", text: "Only finance officers can verify or reject chapter payments. They need a linked executive." },
+            ].map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex gap-3 rounded-xl border border-border bg-surface p-4">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/15 text-[#8a6d12]">
+                  <Icon size={16} aria-hidden />
+                </span>
+                <div>
+                  <p className="text-sm font-medium text-foreground">{title}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <CreateAccountDrawer
         open={createOpen}

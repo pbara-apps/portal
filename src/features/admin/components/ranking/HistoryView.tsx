@@ -17,7 +17,7 @@ const rate = (value: number | null) => (value == null ? "—" : `${value}%`);
  * past records uploaded for earlier years. Pass rates are among candidates
  * who sat (absent ones count in neither direction).
  */
-export function HistoryView() {
+export function HistoryView({ canManage }: { canManage: boolean }) {
   const { data, isLoading, isError, refetch } = useRankingHistory();
 
   return (
@@ -43,7 +43,7 @@ export function HistoryView() {
       ) : (
         <Overview history={data} />
       )}
-      <PastRecordsPanel />
+      <PastRecordsPanel canManage={canManage} />
     </div>
   );
 }

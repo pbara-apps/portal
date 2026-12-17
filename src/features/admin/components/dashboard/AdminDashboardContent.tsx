@@ -17,6 +17,8 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatCard } from "@/components/shared/StatCard";
 import { Button } from "@/components/ui/button";
+import type { FeatureKey } from "@/config/features";
+import { useAdminAccess } from "@/hooks/useAdminAccess";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import { useGetAdminDashboard } from "@/lib/api/admin";
 import type { AdminDashboardStats } from "@/types/admin-dashboard";
@@ -25,11 +27,11 @@ import { DirectorDeskPreview } from "./DirectorDeskPreview";
 import { MembershipOverview } from "./MembershipOverview";
 import { QuickActions, type QuickLink } from "./QuickActions";
 
-const SHORTCUTS: QuickLink[] = [
-  { label: "News", description: "Write and publish articles", icon: LuNewspaper, href: "/admin/news" },
-  { label: "Events", description: "Plan upcoming events", icon: LuCalendarPlus, href: "/admin/event" },
-  { label: "Executives", description: "Officers and their offices", icon: LuUsers, href: "/admin/executive" },
-  { label: "Dues & Levies", description: "Payments and statements", icon: LuWallet, href: "/admin/dues" },
+const SHORTCUTS: (QuickLink & { feature: FeatureKey })[] = [
+  { label: "News", description: "Write and publish articles", icon: LuNewspaper, href: "/admin/news", feature: "admin.news" },
+  { label: "Events", description: "Plan upcoming events", icon: LuCalendarPlus, href: "/admin/event", feature: "admin.events" },
+  { label: "Executives", description: "Officers and their offices", icon: LuUsers, href: "/admin/executive", feature: "admin.executives" },
+  { label: "Dues & Levies", description: "Payments and statements", icon: LuWallet, href: "/admin/dues", feature: "admin.dues" },
 ];
 
 function greeting(hour: number) {
@@ -42,6 +44,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 
 /** Headline numbers, each linked to the page where they can be acted on. */
 function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean }) {
+  const can = useAdminAccess();
   const d = data;
   const cards = [
     {
@@ -50,6 +53,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: d && `${d.activeChapters.toLocaleString()} active`,
       icon: LuNetwork,
       to: "/admin/chapter",
+      feature: "admin.churches" as FeatureKey,
     },
     {
       label: "Active officers",
@@ -57,6 +61,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: d && `of ${plural(d.totalExecutives, "executive")}`,
       icon: LuUsers,
       to: "/admin/executive",
+      feature: "admin.executives" as FeatureKey,
     },
     {
       label: "Offices",
@@ -64,6 +69,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: "Executive roles defined",
       icon: LuBriefcase,
       to: "/admin/office",
+      feature: "admin.offices" as FeatureKey,
     },
     {
       label: "Published news",
@@ -71,6 +77,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: d && `of ${plural(d.totalNews, "article")}`,
       icon: LuNewspaper,
       to: "/admin/news",
+      feature: "admin.news" as FeatureKey,
     },
     {
       label: "Upcoming events",
@@ -78,6 +85,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: d && `of ${plural(d.totalEvents, "event")}`,
       icon: LuCalendar,
       to: "/admin/event",
+      feature: "admin.events" as FeatureKey,
     },
     {
       label: "Gallery",
@@ -85,6 +93,7 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
       description: d && `visible of ${plural(d.totalGallery, "item")}`,
       icon: LuImage,
       to: "/admin/gallery",
+      feature: "admin.gallery" as FeatureKey,
     },
   ];
 
@@ -97,7 +106,8 @@ function Stats({ data, loading }: { data?: AdminDashboardStats; loading: boolean
           value={card.value?.toLocaleString() ?? "—"}
           description={card.description}
           icon={card.icon}
-          to={card.to}
+          // Numbers stay visible; the link only where the page can be opened.
+          to={can(card.feature) ? card.to : undefined}
           loading={loading}
         />
       ))}
@@ -128,6 +138,8 @@ function UnreadMessagesNotice({ count }: { count: number }) {
 
 export function AdminDashboardContent() {
   const user = useCurrentUser((s) => s.user);
+  const can = useAdminAccess();
+  const shortcuts = SHORTCUTS.filter((link) => can(link.feature));
   const { data, isLoading, isError, refetch, isRefetching } = useGetAdminDashboard();
   const firstName = user?.name?.trim().split(/\s+/)[0];
   const now = new Date();
@@ -155,7 +167,7 @@ export function AdminDashboardContent() {
         </div>
       ) : (
         <>
-          {data && data.unreadMessages > 0 ? <UnreadMessagesNotice count={data.unreadMessages} /> : null}
+          {data && data.unreadMessages > 0 && can("admin.messages") ? <UnreadMessagesNotice count={data.unreadMessages} /> : null}
 
           <MembershipOverview />
 
@@ -170,7 +182,7 @@ export function AdminDashboardContent() {
             </div>
             <div className="min-w-0 space-y-6">
               <DirectorDeskPreview />
-              <QuickActions links={SHORTCUTS} />
+              {shortcuts.length > 0 ? <QuickActions links={shortcuts} /> : null}
             </div>
           </div>
         </>

@@ -18,7 +18,7 @@ import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
 import { MemberNumber } from "@/features/chapter/components/MemberNumber";
 import { ageFrom, formatDate, leaderLabel } from "@/features/chapter/lib/member-utils";
 import type { PortalMember } from "@/features/chapter/types";
-import { isFeatureEnabled } from "@/config/features";
+import { useAdminAccess } from "@/hooks/useAdminAccess";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import {
   type AdminMemberQuery,
@@ -117,7 +117,7 @@ export default function MembersPage() {
   const canEdit = canManageCounsellors(useCurrentUser((s) => s.user)?.role);
   const [adding, setAdding] = useState(false);
   // Transfers open in a drawer; ?transfers=1 keeps old /admin/transfers links working.
-  const transfersOn = isFeatureEnabled("admin.transfers");
+  const transfersOn = useAdminAccess()("admin.transfers");
   const [params, setParams] = useSearchParams();
   const transfersOpen = transfersOn && params.get("transfers") === "1";
   const { data: pendingTransfers = [] } = useAdminTransfers("pending", transfersOn);

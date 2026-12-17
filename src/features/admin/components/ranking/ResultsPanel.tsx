@@ -14,7 +14,16 @@ import type { RankingSessionDetail } from "@/types/ranking";
  * the pass mark, and passed / failed / absent (provisional until
  * published). During results entry it holds the template and upload.
  */
-export function ResultsPanel({ detail, onUpload }: { detail: RankingSessionDetail; onUpload: () => void }) {
+export function ResultsPanel({
+  detail,
+  canManage,
+  onUpload,
+}: {
+  detail: RankingSessionDetail;
+  /** Ranking officers; others only see the numbers. */
+  canManage: boolean;
+  onUpload: () => void;
+}) {
   const { session, summary, registrations } = detail;
   const results = summary.results;
   const published = session.stage === "published" || session.stage === "archived";
@@ -75,7 +84,7 @@ export function ResultsPanel({ detail, onUpload }: { detail: RankingSessionDetai
         <Tally label="Absent" value={results.absent} />
       </dl>
 
-      {published ? null : (
+      {published || !canManage ? null : (
         <div className="flex flex-wrap items-end gap-2 lg:flex-col lg:items-stretch">
           <PassMarkEditor key={session.passMark ?? "none"} sessionId={session.id} passMark={session.passMark} />
           <div className="flex gap-2">
