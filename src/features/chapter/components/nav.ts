@@ -3,6 +3,7 @@ import {
   LuCalendarCheck,
   LuClipboardCheck,
   LuClipboardList,
+  LuGraduationCap,
   LuKeyRound,
   LuLayers,
   LuLayoutDashboard,
@@ -46,6 +47,7 @@ export const chapterNavGroups: ChapterNavGroup[] = [
       { label: "Programs", href: "/chapter/programs", icon: LuClipboardList, feature: "chapter.programs" },
       { label: "Meetings", href: "/chapter/meetings", icon: LuCalendarCheck, feature: "chapter.meetings" },
       { label: "Achievements", href: "/chapter/achievements", icon: LuAward, feature: "chapter.achievements" },
+      { label: "Ranking", href: "/chapter/ranking", icon: LuGraduationCap, feature: "chapter.ranking" },
     ],
   },
   {

@@ -46,6 +46,7 @@ const ProfilePage = lazy(() => import("./admin/ProfilePage"));
 const AuditPage = lazy(() => import("./admin/AuditPage"));
 const SettingsPage = lazy(() => import("./admin/SettingsPage"));
 const AccountsPage = lazy(() => import("./admin/AccountsPage"));
+const RankingPage = lazy(() => import("./admin/RankingPage"));
 // Chapter portal (counsellors, presidents, secretaries)
 const ChapterDashboardPage = lazy(() => import("../features/chapter/pages/ChapterDashboardPage"));
 const ChapterMembersPage = lazy(() => import("../features/chapter/pages/ChapterMembersPage"));
@@ -57,6 +58,7 @@ const MeetingsPage = lazy(() => import("../features/chapter/pages/MeetingsPage")
 const CensusPage = lazy(() => import("../features/chapter/pages/CensusPage"));
 const ChapterDuesPage = lazy(() => import("../features/chapter/pages/DuesPage"));
 const ChurchChaptersPage = lazy(() => import("../features/chapter/pages/ChurchChaptersPage"));
+const ChapterRankingPage = lazy(() => import("../features/chapter/pages/RankingPage"));
 const ChangePasswordPage = lazy(() => import("../features/chapter/pages/ChangePasswordPage"));
 const MemberHomePage = lazy(
   () => import("../features/member/pages/MemberHomePage"),
@@ -147,6 +149,7 @@ export const router = createBrowserRouter([
           { path: "audit", element: adminPage("admin.audit", <AuditPage />) },
           { path: "settings", element: adminPage("admin.settings", <SettingsPage />) },
           { path: "accounts", element: adminPage("admin.accounts", <AccountsPage />) },
+          { path: "ranking", element: adminPage("admin.ranking", <RankingPage />) },
         ],
       },
       {
@@ -187,6 +190,7 @@ export const router = createBrowserRouter([
           { path: "announcements", element: chapterPage("chapter.announcements", <ChapterAnnouncementsPage />) },
           { path: "meetings", element: chapterPage("chapter.meetings", <MeetingsPage />) },
           { path: "census", element: chapterPage("chapter.census", <CensusPage />) },
+          { path: "ranking", element: chapterPage("chapter.ranking", <ChapterRankingPage />) },
           { path: "transfers", element: <Navigate to="/chapter/members?transfers=1" replace /> },
           { path: "programs/:id/register", element: <ProgramRegisterRedirect /> },
           { path: "change-password", element: <ChangePasswordPage /> },

@@ -180,6 +180,12 @@ export default function AccountsPage() {
               Finance
             </span>
           ) : null}
+          {a.admin.isRanking ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              <LuBadgeCheck size={12} aria-hidden />
+              Ranking
+            </span>
+          ) : null}
         </div>
       ),
     },
@@ -294,6 +300,7 @@ export default function AccountsPage() {
               <div className="flex flex-wrap items-center gap-2 pl-12 text-xs text-muted">
                 <span>{ROLE_LABELS[a.admin.role]}</span>
                 {a.admin.isFinance ? <span>· Finance</span> : null}
+                {a.admin.isRanking ? <span>· Ranking</span> : null}
                 <AccountStatus a={a} />
               </div>
             </div>

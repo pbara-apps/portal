@@ -33,6 +33,7 @@ export type RawProfileUser = {
   rank?: { _id?: string; name?: string };
   role?: UserType["role"];
   is_finance?: boolean;
+  is_ranking?: boolean;
   has_changed_password?: boolean;
   /** The linked executive profile's id (the profile's own `_id` is the account id). */
   executive_id?: string | null;
@@ -59,6 +60,7 @@ export function mapProfileUser(user: RawProfileUser): UserType {
     endYear: user.end_year ?? null,
     role: user.role ?? "viewer",
     isFinance: user.is_finance === true,
+    isRanking: user.is_ranking === true,
     hasChangedPassword: user.has_changed_password !== false,
     executiveId: user.executive_id ?? null,
     token: "",

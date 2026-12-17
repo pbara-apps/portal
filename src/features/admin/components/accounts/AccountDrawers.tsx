@@ -63,6 +63,28 @@ type CreateResult = { account: AdminAccount; created: boolean; temporaryPassword
 type Mode = "executive" | "manual";
 type CreateErrors = Partial<Record<"executive" | "name" | "email", string>>;
 
+/** Ranking officer toggle. Any admin account can hold it. */
+function RankingToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-4">
+      <div>
+        <p id="ranking-label" className="text-sm font-medium text-foreground">
+          Ranking officer
+        </p>
+        <p id="ranking-hint" className="mt-0.5 text-xs text-muted">
+          Runs the ranking examination: opens registration, follows candidates and their fees.
+        </p>
+      </div>
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-labelledby="ranking-label"
+        aria-describedby="ranking-hint"
+      />
+    </div>
+  );
+}
+
 /**
  * New admin account. Either pick an executive (name, email and phone come
  * from their profile; finance access possible) or enter details by hand.
@@ -83,6 +105,7 @@ export function CreateAccountDrawer({
   const [executiveId, setExecutiveId] = useState("");
   const [role, setRole] = useState<ExecutiveRole>("viewer");
   const [isFinance, setIsFinance] = useState(false);
+  const [isRanking, setIsRanking] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -94,6 +117,7 @@ export function CreateAccountDrawer({
     setExecutiveId("");
     setRole("viewer");
     setIsFinance(false);
+    setIsRanking(false);
     setName("");
     setEmail("");
     setPhone("");
@@ -118,8 +142,8 @@ export function CreateAccountDrawer({
     try {
       const result = await create.mutateAsync(
         mode === "executive"
-          ? { executiveId, email: email.trim().toLowerCase(), role, is_finance: isFinance }
-          : { name: name.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), role },
+          ? { executiveId, email: email.trim().toLowerCase(), role, is_finance: isFinance, is_ranking: isRanking }
+          : { name: name.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), role, is_ranking: isRanking },
       );
       onCreated(result);
       close();
@@ -208,6 +232,7 @@ export function CreateAccountDrawer({
       />
       <RoleSelect value={role} onChange={setRole} />
       {mode === "executive" ? <FinanceToggle checked={isFinance} onChange={setIsFinance} disabled={!executiveId} /> : null}
+      <RankingToggle checked={isRanking} onChange={setIsRanking} />
     </FormDrawer>
   );
 }
@@ -226,6 +251,7 @@ function EditAccessForm({ account, onClose }: { account: AdminAccount; onClose: 
   const [role, setRole] = useState<ExecutiveRole>(account.admin.role);
   const [executiveId, setExecutiveId] = useState(account.admin.executiveId ?? NONE);
   const [isFinance, setIsFinance] = useState(account.admin.isFinance);
+  const [isRanking, setIsRanking] = useState(account.admin.isRanking);
   const linked = executiveId !== NONE;
   const current = account.admin.executive;
 
@@ -233,6 +259,7 @@ function EditAccessForm({ account, onClose }: { account: AdminAccount; onClose: 
     ...(role !== account.admin.role ? { role } : {}),
     ...((linked ? executiveId : null) !== account.admin.executiveId ? { executiveId: linked ? executiveId : null } : {}),
     ...((linked && isFinance) !== account.admin.isFinance ? { is_finance: linked && isFinance } : {}),
+    ...(isRanking !== account.admin.isRanking ? { is_ranking: isRanking } : {}),
   };
   const dirty = Object.keys(changes).length > 0;
 
@@ -290,6 +317,7 @@ function EditAccessForm({ account, onClose }: { account: AdminAccount; onClose: 
         <p className="text-xs text-muted">Unlinking also removes finance access.</p>
       </div>
       <FinanceToggle checked={linked && isFinance} onChange={setIsFinance} disabled={!linked} />
+      <RankingToggle checked={isRanking} onChange={setIsRanking} />
     </FormDrawer>
   );
 }

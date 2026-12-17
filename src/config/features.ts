@@ -21,6 +21,7 @@ const FEATURE_FLAGS = {
   // ── Admin · Development
   "admin.ranks": true,
   "admin.achievements": true,
+  "admin.ranking": true, // Ranking examination (ranking officers + super admins)
   // ── Admin · Programs & Events
   "admin.programs": true,
   "admin.registrations": true,
@@ -49,6 +50,7 @@ const FEATURE_FLAGS = {
   "chapter.programs": true,
   "chapter.meetings": true,
   "chapter.achievements": true,
+  "chapter.ranking": true, // Ranking examination registration
   // ── Chapter · Communication
   "chapter.announcements": true,
   // ── Chapter · Finance

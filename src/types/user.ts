@@ -7,6 +7,8 @@ export interface UserType {
   role: ExecutiveRole;
   /** Financial Secretary / Treasurer: verifies or rejects chapter payments. */
   isFinance?: boolean;
+  /** Ranking officer: runs the ranking examination. */
+  isRanking?: boolean;
   /** False until the one-time password has been replaced. */
   hasChangedPassword?: boolean;
   /** Linked executive profile, if this login belongs to an executive. */
@@ -54,6 +56,11 @@ export function canManageDues(user: FinanceActor) {
 /** Verifying or rejecting chapter payments: finance officers only. */
 export function canApprovePayments(user: FinanceActor) {
   return user?.isFinance === true;
+}
+
+/** The Ranking area: ranking officers and super admins. */
+export function canManageRanking(user: { role?: string | null; isRanking?: boolean } | null | undefined) {
+  return !!user && (user.isRanking === true || user.role === "super_admin");
 }
 
 export function isSuperAdmin(role?: string | null) {

@@ -111,6 +111,12 @@ export default function AdminProfilePage() {
                       Finance officer
                     </span>
                   ) : null}
+                  {user.isRanking ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
+                      <LuBadgeCheck size={12} aria-hidden />
+                      Ranking officer
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -140,6 +146,7 @@ export default function AdminProfilePage() {
                 <DetailItem label="Content">{canWrite ? "Can create, edit and delete" : "View only"}</DetailItem>
                 <DetailItem label="Director's Desk">{canManageDirectorDesk(user.role) ? "Can manage" : "View only"}</DetailItem>
                 <DetailItem label="Finance">{user.isFinance ? "Finance officer: verifies payments" : "No finance access"}</DetailItem>
+                <DetailItem label="Ranking">{user.isRanking ? "Ranking officer: runs the ranking examination" : "No ranking access"}</DetailItem>
                 <DetailItem label="Account status">{user.status ? <StatusPill {...STATUS[user.status]} /> : null}</DetailItem>
               </DetailList>
             </Panel>

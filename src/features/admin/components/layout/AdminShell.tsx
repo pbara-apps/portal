@@ -12,7 +12,7 @@ import { useGetUnreadMessageCount } from "@/lib/api/message";
 import { adminNotifications } from "@/lib/api/notification";
 import { useGetPendingRegistrationCount } from "@/lib/api/registration";
 import { signOutEverywhere } from "@/lib/auth/session";
-import { ROLE_LABELS } from "@/types/user";
+import { canManageRanking, ROLE_LABELS } from "@/types/user";
 import { GlobalDrawer } from "../drawers/GlobalDrawer";
 import { adminAccountLinks, adminNavGroups, isNavActive } from "./nav";
 
@@ -21,6 +21,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const user = useCurrentUser((s) => s.user);
   const superAdmin = user?.role === "super_admin";
+  const rankingAccess = canManageRanking(user);
   // Keeps the signed-in user's role and finance access up to date.
   useProfile(true);
 
@@ -46,7 +47,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           items: group.items
             .filter((item) => !item.feature || isFeatureEnabled(item.feature))
             .filter((item) => !item.superAdminOnly || superAdmin)
-            .map(({ superAdminOnly: _, feature: __, ...item }) => ({ ...item, badge: badges[item.href] })),
+            .filter((item) => !item.rankingOnly || rankingAccess)
+            .map(({ superAdminOnly: _, rankingOnly: __, feature: ___, ...item }) => ({ ...item, badge: badges[item.href] })),
         }))
         .filter((group) => group.items.length > 0),
       account: {
@@ -54,7 +56,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         email: user?.email,
         role: user?.role ? ROLE_LABELS[user.role] : "Admin",
         image: user?.image,
-        tag: user?.isFinance ? "Finance" : undefined,
+        tag: [user?.isFinance && "Finance", user?.isRanking && "Ranking"].filter(Boolean).join(" · ") || undefined,
       },
       accountLinks: adminAccountLinks,
       onSignOut: () => {
@@ -62,7 +64,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         navigate("/login", { replace: true });
       },
     };
-  }, [user, superAdmin, unread, pendingRegistrations, pendingRecruitment, navigate]);
+  }, [user, superAdmin, rankingAccess, unread, pendingRegistrations, pendingRecruitment, navigate]);
 
   return (
     <AppShell

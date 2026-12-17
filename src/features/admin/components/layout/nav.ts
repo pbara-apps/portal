@@ -25,6 +25,7 @@ import {
   LuCalendarCheck,
   LuMegaphone,
   LuKeyRound,
+  LuGraduationCap,
 } from "react-icons/lu";
 
 export type AdminNavItem = Omit<ShellNavItem, "badge"> & {
@@ -32,6 +33,8 @@ export type AdminNavItem = Omit<ShellNavItem, "badge"> & {
   feature?: FeatureKey;
   /** Hidden from everyone except super admins. */
   superAdminOnly?: boolean;
+  /** Only ranking officers and super admins. */
+  rankingOnly?: boolean;
 };
 
 export type AdminNavGroup = { id: string; label: string; items: AdminNavItem[] };
@@ -67,6 +70,7 @@ export const adminNavGroups: AdminNavGroup[] = [
     items: [
       { label: "Ranks", href: "/admin/ranks", icon: LuMedal, feature: "admin.ranks" },
       { label: "Achievements", href: "/admin/achievements", icon: LuTrophy, feature: "admin.achievements" },
+      { label: "Ranking", href: "/admin/ranking", icon: LuGraduationCap, feature: "admin.ranking", rankingOnly: true },
     ],
   },
   {

@@ -16,6 +16,7 @@ export interface AdminAccount {
   admin: {
     role: ExecutiveRole;
     isFinance: boolean;
+    isRanking: boolean;
     active: boolean;
     executiveId: string | null;
     executive: { id: string | null; name: string; image: string | null; office: string; church: string } | null;
@@ -34,8 +35,8 @@ export interface AvailableExecutive {
 }
 
 export type CreateAdminAccountInput =
-  | { executiveId: string; email?: string; role: ExecutiveRole; is_finance?: boolean }
-  | { name: string; email: string; phone?: string; role: ExecutiveRole };
+  | { executiveId: string; email?: string; role: ExecutiveRole; is_finance?: boolean; is_ranking?: boolean }
+  | { name: string; email: string; phone?: string; role: ExecutiveRole; is_ranking?: boolean };
 
 export const accountKeys = {
   admins: ["accounts", "admins"] as const,
@@ -87,7 +88,14 @@ export const useUpdateAdminAccount = () => {
     mutationFn: async ({
       id,
       ...body
-    }: { id: string; role?: ExecutiveRole; is_finance?: boolean; active?: boolean; executiveId?: string | null }) => {
+    }: {
+      id: string;
+      role?: ExecutiveRole;
+      is_finance?: boolean;
+      is_ranking?: boolean;
+      active?: boolean;
+      executiveId?: string | null;
+    }) => {
       const res = await http.patch(`/accounts/admins/${id}`, body);
       return res.data as AdminAccount;
     },
