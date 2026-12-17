@@ -15,6 +15,7 @@ import {
   LuPencil,
   LuPlus,
   LuTrash2,
+  LuTrophy,
   LuUsers,
   LuWallet,
 } from "react-icons/lu";
@@ -27,6 +28,9 @@ import { ViewTabs } from "@/components/shared/ViewTabs";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { AwardsBoard } from "@/features/admin/components/ranking/AwardsBoard";
+import { HistoryView } from "@/features/admin/components/ranking/HistoryView";
 import { CandidatesTable, RankingPaymentsTable } from "@/features/admin/components/ranking/RankingTables";
 import { ResultDrawer, UploadResultsDrawer } from "@/features/admin/components/ranking/ResultDrawers";
 import { ResultsPanel } from "@/features/admin/components/ranking/ResultsPanel";
@@ -38,6 +42,7 @@ import {
   usePublishResults,
   useRankingSession,
   useRankingSessions,
+  useSetAwardsShared,
   useSetRankingStage,
 } from "@/lib/api/ranking";
 import { naira } from "@/types/finance";
@@ -51,7 +56,8 @@ import {
 } from "@/types/ranking";
 import { canManageRanking } from "@/types/user";
 
-type Tab = "candidates" | "payments";
+type Tab = "candidates" | "payments" | "awards" | "history";
+const TABS: Tab[] = ["candidates", "payments", "awards", "history"];
 
 const STAGE_TONE: Record<RankingStage, StatusTone> = {
   draft: "neutral",
@@ -153,7 +159,7 @@ export default function RankingPage() {
   const allowed = canManageRanking(useCurrentUser((s) => s.user));
   const { data: sessions = [], isLoading: loadingSessions, isError, refetch } = useRankingSessions(allowed);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "payments" ? "payments" : "candidates";
+  const requestedTab = TABS.find((t) => t === params.get("tab")) ?? "candidates";
   // Default to the session open for registration, else the newest.
   const sessionId =
     sessions.find((s) => s.id === params.get("session"))?.id ??
@@ -162,6 +168,9 @@ export default function RankingPage() {
     null;
   const { data: detail, isLoading: loadingDetail } = useRankingSession(sessionId);
   const session = detail?.session ?? sessions.find((s) => s.id === sessionId) ?? null;
+  const published = session?.stage === "published" || session?.stage === "archived";
+  // Awards exist only for published sessions; elsewhere the tab falls back to the candidates.
+  const tab: Tab = requestedTab === "awards" && !published ? "candidates" : requestedTab;
 
   const [drawer, setDrawer] = useState<"new" | "edit" | null>(null);
   const [confirm, setConfirm] = useState<StageAction | null>(null);
@@ -283,17 +292,20 @@ export default function RankingPage() {
           }
         />
       ) : !session ? (
-        <EmptyState
-          icon={LuMedal}
-          title="No ranking sessions yet"
-          description="Create this year's session, set the fee and deadline, then open registration for chapters."
-          action={
-            <Button type="button" onClick={() => setDrawer("new")}>
-              <LuPlus size={15} aria-hidden />
-              Create session
-            </Button>
-          }
-        />
+        <>
+          <EmptyState
+            icon={LuMedal}
+            title="No ranking sessions yet"
+            description="Create this year's session, set the fee and deadline, then open registration for chapters. Results of earlier exams can go under Past records below."
+            action={
+              <Button type="button" onClick={() => setDrawer("new")}>
+                <LuPlus size={15} aria-hidden />
+                Create session
+              </Button>
+            }
+          />
+          <HistoryView />
+        </>
       ) : (
         <>
           <section
@@ -407,7 +419,7 @@ export default function RankingPage() {
             </ul>
           ) : null}
 
-          {detail && isResultsStage(session.stage) ? (
+          {detail && isResultsStage(session.stage) && tab !== "history" ? (
             <ResultsPanel detail={detail} onUpload={() => setUploading(true)} />
           ) : null}
 
@@ -416,15 +428,21 @@ export default function RankingPage() {
             tabs={[
               { id: "candidates" as Tab, label: "Candidates", count: summary?.candidates },
               { id: "payments" as Tab, label: "Payments", count: detail?.payments.length },
+              ...(published ? [{ id: "awards" as Tab, label: "Awards", count: detail?.awards.length }] : []),
+              { id: "history" as Tab, label: "All years" },
             ]}
             value={tab}
             onChange={(t) => setParam("tab", t === "candidates" ? null : t)}
           />
           {tab === "candidates" ? (
             <CandidatesTable key={session.id} detail={detail} isLoading={loadingDetail} onEnterResult={setEntering} />
-          ) : (
+          ) : tab === "payments" ? (
             <RankingPaymentsTable key={session.id} detail={detail} isLoading={loadingDetail} />
-          )}
+          ) : tab === "awards" && detail ? (
+            <AwardsTab detail={detail} />
+          ) : tab === "history" ? (
+            <HistoryView />
+          ) : null}
         </>
       )}
 
@@ -463,6 +481,46 @@ export default function RankingPage() {
         onClose={() => setDeleting(false)}
         onConfirm={runDelete}
       />
+    </div>
+  );
+}
+
+/** The session's best candidates, and whether chapters can see them. */
+function AwardsTab({ detail }: { detail: RankingSessionDetail }) {
+  const share = useSetAwardsShared();
+  const { session, awards } = detail;
+
+  const toggle = async (shared: boolean) => {
+    try {
+      await share.mutateAsync({ id: session.id, shared });
+      successToast(shared ? "Awards shared. Every chapter has been notified." : "Awards hidden from chapters.");
+    } catch (err) {
+      errorToast((err as { message?: string })?.message ?? "Unable to change.", "Not changed");
+    }
+  };
+
+  if (awards.length === 0) {
+    return <EmptyState icon={LuTrophy} title="No awards" description="Nobody passed with a recorded score in this session." />;
+  }
+  return (
+    <div className="space-y-4">
+      <label className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-4 py-3">
+        <span>
+          <span className="block text-sm font-medium text-foreground">Share with chapters</span>
+          <span className="block text-xs text-muted">
+            {session.awardsShared
+              ? "Every chapter can see these on its Ranking page."
+              : "Only you can see these until you share them. Chapters are notified when you do."}
+          </span>
+        </span>
+        <Switch
+          checked={session.awardsShared}
+          onCheckedChange={toggle}
+          disabled={share.isPending}
+          aria-label="Share awards with chapters"
+        />
+      </label>
+      <AwardsBoard awards={awards} />
     </div>
   );
 }

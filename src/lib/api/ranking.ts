@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  mapRankingRecord,
   mapRankingSession,
   mapRankingSessionDetail,
+  type RankingHistory,
+  type RankingRecord,
   type RankingSession,
   type SessionInput,
 } from "@/types/ranking";
@@ -13,6 +16,8 @@ export const rankingKeys = {
   all: ["ranking"] as const,
   sessions: ["ranking", "sessions"] as const,
   session: (id: string) => ["ranking", "session", id] as const,
+  history: ["ranking", "history"] as const,
+  records: (year?: number) => ["ranking", "records", year ?? "all"] as const,
 };
 
 export const useRankingSessions = (enabled = true) =>
@@ -94,3 +99,42 @@ export const usePublishResults = () =>
         summary: { passed: number; failed: number; absent: number; promoted: number };
       },
   );
+
+export const useSetAwardsShared = () =>
+  useRankingMutation(async ({ id, shared }: { id: string; shared: boolean }) => {
+    await http.post(`/ranking/sessions/${id}/awards`, { shared });
+  });
+
+/** Year-on-year results (published sessions and past records). */
+export const useRankingHistory = (enabled = true) =>
+  useQuery({
+    queryKey: rankingKeys.history,
+    enabled,
+    queryFn: async () => (await http.get("/ranking/history")).data as RankingHistory,
+  });
+
+export const usePastRecords = (year?: number, enabled = true) =>
+  useQuery({
+    queryKey: rankingKeys.records(year),
+    enabled,
+    queryFn: async () => {
+      const data = (await http.get("/ranking/records", { params: { year } })).data as {
+        records: unknown[];
+        years: { year: number; count: number }[];
+      };
+      return { records: data.records.map(mapRankingRecord) as RankingRecord[], years: data.years };
+    },
+  });
+
+export type PastRecordInput = Omit<RankingRecord, "id" | "category">;
+
+export const useUploadPastRecords = () =>
+  useRankingMutation(
+    async (rows: PastRecordInput[]) =>
+      (await http.post("/ranking/records", { rows })).data as { saved: number; years: number[] },
+  );
+
+export const useDeletePastRecordsYear = () =>
+  useRankingMutation(async (year: number) => {
+    await http.delete(`/ranking/records/${year}`);
+  });

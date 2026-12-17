@@ -30,6 +30,8 @@ export interface RankingSession {
   /** Lowest passing score out of 100; set before publishing. */
   passMark: number | null;
   publishedAt: string | null;
+  /** Chapters can see the awards (best candidate per category). */
+  awardsShared: boolean;
   openedAt: string | null;
   closedAt: string | null;
   counts: { candidates: number; chapters: number };
@@ -148,8 +150,49 @@ export interface RankingSummary {
   results: { total: number; recorded: number; passed: number; failed: number; absent: number };
 }
 
+/** The best candidate(s) in one rank category: the top score among those who passed. */
+export interface RankingAward {
+  category: string;
+  topScore: number;
+  winners: {
+    registrationId: string;
+    candidateNumber: string;
+    fullName: string;
+    photo: string | null;
+    chapter: string;
+    church: string;
+    examRank: string;
+  }[];
+}
+
+type Tally = { candidates: number; passed: number; failed: number; absent: number; passRate: number | null };
+
+/** Year-on-year results from published sessions and past records. passRate is among those who sat. */
+export interface RankingHistory {
+  totals: Tally;
+  years: (Tally & { year: number; source: "portal" | "records" })[];
+  categories: (Tally & { category: string })[];
+  chapters: (Tally & { name: string })[];
+}
+
+/** A result from an exam held before the portal; reference only. */
+export interface RankingRecord {
+  id: string;
+  year: number;
+  candidateNumber: string | null;
+  fullName: string;
+  chapter: string | null;
+  church: string | null;
+  rank: string;
+  category: string | null;
+  score: number | null;
+  result: RankingResult;
+}
+
 export interface RankingSessionDetail {
   session: RankingSession;
+  /** Published sessions only. */
+  awards: RankingAward[];
   registrations: RankingRegistration[];
   payments: RankingPayment[];
   chapters: RankingChapterRow[];
@@ -184,6 +227,7 @@ export function mapRankingSession(raw: any): RankingSession {
     stage: raw.stage,
     passMark: raw.passMark ?? null,
     publishedAt: raw.publishedAt ?? null,
+    awardsShared: raw.awardsShared === true,
     openedAt: raw.openedAt ?? null,
     closedAt: raw.closedAt ?? null,
     counts: raw.counts ?? { candidates: 0, chapters: 0 },
@@ -235,9 +279,25 @@ export function mapRankingPayment(raw: any): RankingPayment {
   };
 }
 
+export function mapRankingRecord(raw: any): RankingRecord {
+  return {
+    id: idOf(raw),
+    year: raw.year,
+    candidateNumber: raw.candidateNumber ?? null,
+    fullName: raw.fullName,
+    chapter: raw.chapter ?? null,
+    church: raw.church ?? null,
+    rank: raw.rank,
+    category: raw.category ?? null,
+    score: raw.score ?? null,
+    result: raw.result,
+  };
+}
+
 export function mapRankingSessionDetail(raw: any): RankingSessionDetail {
   return {
     session: mapRankingSession(raw.session),
+    awards: raw.awards ?? [],
     registrations: (raw.registrations ?? []).map(mapRankingRegistration),
     payments: (raw.payments ?? []).map(mapRankingPayment),
     chapters: (raw.chapters ?? []).map((c: any) => ({

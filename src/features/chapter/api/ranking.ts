@@ -4,6 +4,7 @@ import {
   mapRankingPayment,
   mapRankingRegistration,
   mapRankingSession,
+  type RankingAward,
   type RankingPayment,
   type RankingRegistration,
   type RankingSession,
@@ -21,6 +22,8 @@ export interface PortalRankingOverview {
   payments: RankingPayment[];
   /** Where to pay the fee; null when the session is free or the account isn't set. */
   paymentAccount: PaymentAccount | null;
+  /** Best candidates per category, once the association shares them. */
+  awards: RankingAward[];
 }
 
 /** Proof of payment sent with a registration, or again after a rejection. */
@@ -61,6 +64,7 @@ export const usePortalRanking = (chapterId?: string) =>
         registrations: unknown[];
         payments?: unknown[];
         paymentAccount?: PaymentAccount | null;
+        awards?: RankingAward[];
       };
       return {
         session: raw.session ? mapRankingSession(raw.session) : null,
@@ -68,6 +72,7 @@ export const usePortalRanking = (chapterId?: string) =>
         registrations: raw.registrations.map(mapRankingRegistration),
         payments: (raw.payments ?? []).map(mapRankingPayment),
         paymentAccount: raw.paymentAccount ?? null,
+        awards: raw.awards ?? [],
       };
     },
   });

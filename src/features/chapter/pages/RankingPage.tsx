@@ -12,6 +12,7 @@ import {
   LuWallet,
 } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { AwardsBoard } from "@/features/admin/components/ranking/AwardsBoard";
 import { ResultPill } from "@/features/admin/components/ranking/ResultPill";
 import { FormDrawer } from "@/components/shared/FormDrawer";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
@@ -179,6 +180,18 @@ export default function RankingPage() {
               </div>
             </div>
           </section>
+
+          {(data?.awards.length ?? 0) > 0 ? (
+            <section aria-labelledby="ranking-awards" className="space-y-3">
+              <div>
+                <h3 id="ranking-awards" className="text-sm font-semibold text-primary">
+                  Best candidates
+                </h3>
+                <p className="text-xs text-text-muted">The top score in each category across every chapter.</p>
+              </div>
+              <AwardsBoard awards={data?.awards ?? []} />
+            </section>
+          ) : null}
 
           {payments.length > 0 ? (
             <section aria-labelledby="ranking-payments" className="space-y-3">
