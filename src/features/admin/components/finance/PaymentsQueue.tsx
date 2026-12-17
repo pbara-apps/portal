@@ -9,7 +9,7 @@ import { errorToast, successToast } from "@/components/shared/toast-notification
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import { usePayments, useRejectPayment, useVerifyPayment } from "@/lib/api/finance";
-import { type PaymentStatus, type QueuedPayment, billPlace, naira } from "@/types/finance";
+import { type PaymentStatus, type QueuedPayment, naira, queuedFor, queuedPayer } from "@/types/finance";
 
 const TABS: { id: PaymentStatus; label: string }[] = [
   { id: "pending", label: "To verify" },
@@ -26,8 +26,8 @@ const COLUMNS: DataTableColumn<QueuedPayment>[] = [
     isRowHeader: true,
     cell: (p) => (
       <div className="min-w-0">
-        <p className="truncate font-medium text-foreground">{p.bill ? billPlace(p.bill) : "—"}</p>
-        <p className="truncate text-xs text-muted">{p.bill?.due?.title}</p>
+        <p className="truncate font-medium text-foreground">{queuedPayer(p)}</p>
+        <p className="truncate text-xs text-muted">{queuedFor(p)}</p>
       </div>
     ),
   },
@@ -42,6 +42,8 @@ const COLUMNS: DataTableColumn<QueuedPayment>[] = [
           <p className="text-xs tabular-nums text-muted">
             Bill {naira(p.bill.amountDue)} · {naira(p.bill.amountPaid)} paid
           </p>
+        ) : p.ranking ? (
+          <p className="text-xs text-muted">Ranking fee</p>
         ) : null}
       </div>
     ),
@@ -82,7 +84,8 @@ const COLUMNS: DataTableColumn<QueuedPayment>[] = [
 ];
 
 /**
- * Payments from chapters/churches. Pending ones wait for a finance officer
+ * Payments from chapters/churches: for bills, and ranking examination fees
+ * sent with registrations. Pending ones wait for a finance officer
  * (Financial Secretary / Treasurer) to check the proof against the bank
  * statement, then verify (issues a receipt number and updates the bill) or
  * reject with a reason. Everyone else sees the queue read-only.
@@ -165,11 +168,11 @@ export function PaymentsQueue({ canApprove }: { canApprove: boolean }) {
         renderCard={(p) => (
           <div className="space-y-1">
             <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 font-medium text-foreground">{p.bill ? billPlace(p.bill) : "—"}</p>
+              <p className="min-w-0 font-medium text-foreground">{queuedPayer(p)}</p>
               <span className="font-medium tabular-nums text-foreground">{naira(p.amount)}</span>
             </div>
             <p className="text-xs text-muted">
-              {p.bill?.due?.title} · {formatDate(p.paidOn)}
+              {queuedFor(p)} · {formatDate(p.paidOn)}
               {p.receiptNumber ? ` · ${p.receiptNumber}` : ""}
             </p>
             {p.reviewNote ? <p className="text-xs text-danger">{p.reviewNote}</p> : null}
@@ -189,9 +192,9 @@ export function PaymentsQueue({ canApprove }: { canApprove: boolean }) {
       <ConfirmDialog
         isOpen={!!rejecting}
         title="Reject payment?"
-        message={`${rejecting ? naira(rejecting.amount) : "This payment"} from ${
-          rejecting?.bill ? billPlace(rejecting.bill) : "the chapter"
-        } won't count toward the bill. They'll see your reason and can submit again.`}
+        message={`${rejecting ? naira(rejecting.amount) : "This payment"} from ${rejecting ? queuedPayer(rejecting) : "the chapter"} ${
+          rejecting?.ranking ? "won't be confirmed. Their candidates stay registered" : "won't count toward the bill"
+        }. They'll see your reason and can submit again.`}
         confirmLabel="Reject payment"
         loading={reject.isPending}
         onClose={closeReject}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { LuArrowRight, LuCheck, LuDownload, LuFileText, LuReceipt, LuTrash2, LuUsers, LuX } from "react-icons/lu";
+import { LuArrowRight, LuDownload, LuFileText, LuReceipt, LuTrash2, LuUsers } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -8,13 +8,12 @@ import { TableToolbar } from "@/components/shared/TableToolbar";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { MemberAvatar } from "@/features/chapter/components/MemberAvatar";
 import { MemberNumber } from "@/features/chapter/components/MemberNumber";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import { useClientTable } from "@/hooks/useClientTable";
 import { exportRankingExcel, exportRankingPdf } from "@/lib/export/ranking";
-import { useRejectRankingPayment, useRemoveRankingRegistration, useVerifyRankingPayment } from "@/lib/api/ranking";
+import { useRemoveRankingRegistration } from "@/lib/api/ranking";
 import { cn } from "@/lib/utils";
 import { naira } from "@/types/finance";
 import {
@@ -328,6 +327,12 @@ const PAYMENT_COLUMNS: DataTableColumn<RankingPayment>[] = [
     cell: (p) => (
       <div className="space-y-1">
         <PaymentPill status={p.status} />
+        {p.receiptNumber ? (
+          <span className="flex items-center gap-1 font-mono text-xs text-success">
+            <LuReceipt size={12} aria-hidden />
+            {p.receiptNumber}
+          </span>
+        ) : null}
         {p.status === "rejected" && p.reviewNote ? <p className="line-clamp-2 text-xs text-danger">{p.reviewNote}</p> : null}
       </div>
     ),
@@ -338,20 +343,13 @@ const openProof = (p: RankingPayment) => window.open(p.proofUrl, "_blank", "noop
 
 /**
  * The fee payments chapters sent with their registrations, one per batch
- * of candidates. The ranking officer checks each proof against the bank
- * statement, then confirms it or rejects it with a reason; after a
- * rejection the chapter sends a new proof for the same batch.
+ * of candidates. Finance verifies or rejects them in its payments queue
+ * (Dues & Levies); here the ranking officer follows where each one stands.
  */
 export function RankingPaymentsTable({ detail, isLoading }: { detail?: RankingSessionDetail; isLoading: boolean }) {
   const payments = useMemo(() => detail?.payments ?? [], [detail]);
   const hasPending = payments.some((p) => p.status === "pending");
   const [status, setStatus] = useState<RankingPaymentStatus | typeof ALL>(hasPending ? "pending" : ALL);
-  const verify = useVerifyRankingPayment();
-  const reject = useRejectRankingPayment();
-  const [rejecting, setRejecting] = useState<RankingPayment | null>(null);
-  const [note, setNote] = useState("");
-  const [noteError, setNoteError] = useState("");
-
   const table = useClientTable({
     rows: payments.filter((p) => status === ALL || p.status === status),
     searchText: (p) => `${p.chapter.name} ${p.church.name} ${p.reference ?? ""} ${p.submittedBy ?? ""}`,
@@ -359,33 +357,6 @@ export function RankingPaymentsTable({ detail, isLoading }: { detail?: RankingSe
       column === "amount" ? p.amount : column === "paid" ? p.paidOn : column === "chapter" ? p.chapter.name : p.createdAt,
     resetKey: status,
   });
-
-  const handleVerify = async (p: RankingPayment) => {
-    try {
-      await verify.mutateAsync(p.id);
-      successToast(`${naira(p.amount)} from ${p.chapter.name} confirmed.`);
-    } catch (err) {
-      errorToast((err as { message?: string })?.message ?? "Unable to confirm.", "Not confirmed");
-    }
-  };
-
-  const closeReject = () => {
-    setRejecting(null);
-    setNote("");
-    setNoteError("");
-  };
-
-  const handleReject = async () => {
-    if (!rejecting) return;
-    if (note.trim().length < 3) return setNoteError("Give a reason (at least 3 characters).");
-    try {
-      await reject.mutateAsync({ id: rejecting.id, note: note.trim() });
-      successToast("Payment rejected. The chapter has been told why.");
-      closeReject();
-    } catch (err) {
-      errorToast((err as { message?: string })?.message ?? "Unable to reject.", "Not rejected");
-    }
-  };
 
   return (
     <div className="space-y-3">
@@ -419,17 +390,7 @@ export function RankingPaymentsTable({ detail, isLoading }: { detail?: RankingSe
         rowActions={(p) => (
           <RowActions
             label={`Actions for ${p.chapter.name}'s payment`}
-            actions={[
-              { label: "View proof of payment", icon: LuFileText, onAction: () => openProof(p) },
-              p.status === "pending" && {
-                label: verify.isPending && verify.variables === p.id ? "Confirming…" : "Confirm payment",
-                icon: LuCheck,
-                tone: "success",
-                disabled: verify.isPending,
-                onAction: () => handleVerify(p),
-              },
-              p.status === "pending" && { label: "Reject payment", icon: LuX, danger: true, onAction: () => setRejecting(p) },
-            ]}
+            actions={[{ label: "View proof of payment", icon: LuFileText, onAction: () => openProof(p) }]}
           />
         )}
         renderCard={(p) => (
@@ -460,41 +421,19 @@ export function RankingPaymentsTable({ detail, isLoading }: { detail?: RankingSe
                     : "No payments yet"
             }
             description={
-              detail?.session.fee === 0 ? undefined : "Chapters pay when they register candidates; each payment appears here to check."
+              detail?.session.fee === 0
+                ? undefined
+                : "Chapters pay when they register candidates. Finance verifies each payment on Dues & Levies."
             }
           />
         }
         summary={`${table.total} payment${table.total === 1 ? "" : "s"}${
-          detail?.session.fee ? ` · ${naira(detail.session.fee)} per candidate` : ""
+          detail?.session.fee ? ` · ${naira(detail.session.fee)} per candidate · finance verifies them on Dues & Levies` : ""
         }`}
         pagination={{ page: table.page, totalPages: table.totalPages, onPageChange: table.setPage }}
         minWidth={760}
       />
 
-      <ConfirmDialog
-        isOpen={!!rejecting}
-        title="Reject payment?"
-        message={`${rejecting ? naira(rejecting.amount) : "This payment"} from ${
-          rejecting?.chapter.name ?? "the chapter"
-        } won't be confirmed. They'll see your reason and can send a new proof. Their candidates stay registered.`}
-        confirmLabel="Reject payment"
-        loading={reject.isPending}
-        onClose={closeReject}
-        onConfirm={handleReject}
-      >
-        <Textarea
-          label="Reason"
-          rows={3}
-          value={note}
-          error={noteError || undefined}
-          placeholder="e.g. Amount not found on the bank statement"
-          onChange={(e) => {
-            setNote(e.target.value);
-            if (noteError) setNoteError("");
-          }}
-          autoFocus
-        />
-      </ConfirmDialog>
     </div>
   );
 }

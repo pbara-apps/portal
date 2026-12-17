@@ -81,7 +81,7 @@ function stageAction(s: RankingSession): StageAction | null {
 /**
  * Ranking (ranking officers and super admins). One page per examination
  * year: its stage and details, candidates, and the fee payments chapters
- * send with their registrations, confirmed here.
+ * send with their registrations (verified by finance).
  * Results and awards will join as tabs here.
  */
 export default function RankingPage() {
@@ -160,7 +160,7 @@ export default function RankingPage() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Ranking"
-        description="Run the yearly ranking examination: open registration, follow each chapter's candidates and confirm their payments."
+        description="Run the yearly ranking examination: open registration, follow each chapter's candidates and their payments."
         actions={
           <>
             {sessions.length > 1 ? (
@@ -287,7 +287,7 @@ export default function RankingPage() {
               value={summary ? naira(summary.fees.pending) : "—"}
               description={
                 pendingCount > 0
-                  ? `${pendingCount} payment${pendingCount === 1 ? "" : "s"} to confirm`
+                  ? `${pendingCount} payment${pendingCount === 1 ? "" : "s"} with finance`
                   : summary && summary.fees.rejected > 0
                     ? `${naira(summary.fees.rejected)} rejected, waiting for new proof`
                     : "Nothing to check"
@@ -316,7 +316,7 @@ export default function RankingPage() {
             aria-label="Ranking views"
             tabs={[
               { id: "candidates" as Tab, label: "Candidates", count: summary?.candidates },
-              { id: "payments" as Tab, label: pendingCount > 0 ? "Payments to confirm" : "Payments", count: pendingCount || detail?.payments.length },
+              { id: "payments" as Tab, label: "Payments", count: detail?.payments.length },
             ]}
             value={tab}
             onChange={(t) => setParam("tab", t === "candidates" ? null : t)}

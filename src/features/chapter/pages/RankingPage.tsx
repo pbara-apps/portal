@@ -191,6 +191,9 @@ export default function RankingPage() {
                     {p.status === "rejected" && p.reviewNote ? (
                       <p className="rounded-lg bg-danger/5 px-3 py-2 text-xs text-danger">{p.reviewNote}</p>
                     ) : null}
+                    {p.receiptNumber ? (
+                      <p className="font-mono text-xs text-emerald-700">Receipt {p.receiptNumber}</p>
+                    ) : null}
                     <div className="mt-auto flex items-center justify-between gap-3 text-xs">
                       <a href={p.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline">
                         <LuFileText size={13} /> Proof

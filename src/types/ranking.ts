@@ -62,7 +62,7 @@ export const RANKING_PAYMENT_CLASSES: Record<RankingPaymentStatus, string> = {
   rejected: "bg-rose-100 text-rose-700",
 };
 
-/** The fee for one batch of candidates, paid and proven when registering. */
+/** The fee for one batch of candidates, paid and proven when registering; finance verifies it. */
 export interface RankingPayment {
   id: string;
   chapter: Named;
@@ -74,6 +74,8 @@ export interface RankingPayment {
   proofUrl: string;
   status: RankingPaymentStatus;
   reviewNote: string | null;
+  /** Given by finance on verification, e.g. RCPT-000042. */
+  receiptNumber: string | null;
   submittedBy: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null;
@@ -174,6 +176,7 @@ export function mapRankingPayment(raw: any): RankingPayment {
     proofUrl: raw.proofUrl,
     status: raw.status,
     reviewNote: raw.reviewNote ?? null,
+    receiptNumber: raw.receiptNumber ?? null,
     submittedBy: raw.submittedBy?.name ?? null,
     reviewedBy: raw.reviewedBy?.name ?? null,
     reviewedAt: raw.reviewedAt ?? null,

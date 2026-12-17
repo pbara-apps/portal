@@ -30,7 +30,7 @@ const nextOf = (ladder: RankLadderStep[], rankId?: string | null) => {
  * missing or wrong, the chapter picks it here and his record is updated.
  *
  * The fee is paid for exactly the boys selected (selected × fee) and the
- * proof goes with the registration; the ranking officer then checks it.
+ * proof goes with the registration; finance then verifies it.
  */
 export function RegisterCandidatesDrawer({
   open,

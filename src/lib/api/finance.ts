@@ -35,12 +35,31 @@ export const useDueDetail = (id: string | null) =>
     },
   });
 
+type QueuedPaymentRaw = {
+  bill?: unknown;
+  rankingSession?: { title?: string } | null;
+  chapter?: { name?: string } | null;
+  church?: { name?: string } | null;
+  candidates?: number | null;
+};
+
 export const usePayments = (status: PaymentStatus) =>
   useQuery({
     queryKey: [...root, "payments", status],
     queryFn: async () =>
-      ((await http.get("/finance/payments", { params: { status } })).data as { bill?: unknown }[]).map(
-        (raw): QueuedPayment => ({ ...mapPayment(raw), bill: raw.bill ? mapBill(raw.bill) : null }),
+      ((await http.get("/finance/payments", { params: { status } })).data as QueuedPaymentRaw[]).map(
+        (raw): QueuedPayment => ({
+          ...mapPayment(raw),
+          bill: raw.bill ? mapBill(raw.bill) : null,
+          ranking: raw.rankingSession
+            ? {
+                title: raw.rankingSession.title ?? "Ranking examination",
+                chapter: raw.chapter?.name ?? "—",
+                church: raw.church?.name ?? "",
+                candidates: raw.candidates ?? 0,
+              }
+            : null,
+        }),
       ),
   });
 
@@ -61,7 +80,11 @@ function useFinanceMutation<T>(fn: (vars: T) => Promise<{ data?: unknown }>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (vars: T) => (await fn(vars)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: root }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: root });
+      // Verifying a ranking fee changes the Ranking page too.
+      qc.invalidateQueries({ queryKey: ["ranking"] });
+    },
   });
 }
 

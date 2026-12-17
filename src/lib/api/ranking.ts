@@ -61,13 +61,3 @@ export const useRemoveRankingRegistration = () =>
   useRankingMutation(async (id: string) => {
     await http.delete(`/ranking/registrations/${id}`);
   });
-
-export const useVerifyRankingPayment = () =>
-  useRankingMutation(async (id: string) => {
-    await http.post(`/ranking/payments/${id}/verify`);
-  });
-
-export const useRejectRankingPayment = () =>
-  useRankingMutation(async ({ id, note }: { id: string; note: string }) => {
-    await http.post(`/ranking/payments/${id}/reject`, { note });
-  });

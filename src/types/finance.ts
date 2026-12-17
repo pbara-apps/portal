@@ -69,9 +69,13 @@ export interface Due {
   summary?: { bills: number; expected: number; collected: number; outstanding: number; paidInFull: number; waived: number };
 }
 
-/** A payment in the verification queue, with the bill it belongs to. */
+/**
+ * A payment in the verification queue: for a bill (dues and levies), or a
+ * ranking examination fee sent with a chapter's registration (no bill).
+ */
 export interface QueuedPayment extends Payment {
   bill: Bill | null;
+  ranking: { title: string; chapter: string; church: string; candidates: number } | null;
 }
 
 // ─── Mapping from raw API objects ──────────────────────────────────────────
@@ -141,3 +145,8 @@ export const naira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 
 /** Where a bill goes: the chapter name, or the church name for church bills. */
 export const billPlace = (bill: Bill) => (bill.billTo === "chapter" ? bill.chapter?.name : bill.church?.name) ?? "—";
+
+/** Who paid a queued payment, and what it was for. */
+export const queuedPayer = (p: QueuedPayment) => (p.bill ? billPlace(p.bill) : (p.ranking?.chapter ?? "—"));
+export const queuedFor = (p: QueuedPayment) =>
+  p.bill?.due?.title ?? (p.ranking ? `${p.ranking.title} · ${p.ranking.candidates} candidate${p.ranking.candidates === 1 ? "" : "s"}` : "");
