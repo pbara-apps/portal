@@ -7,13 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import type { PaymentAccount } from "@/types/admin";
 import { naira } from "@/types/finance";
 import { type EligibleAmbassador, type RankLadderStep, useEligibleAmbassadors, useRegisterCandidates } from "../api/ranking";
 import { preventEnterSubmit } from "../lib/form-keys";
 import { primaryMemberNumber } from "../lib/ran-number";
+import { emptyPaymentDraft, toPaymentProof } from "../lib/ranking-payment";
 import { useWorkingChapter } from "../store/useChapterSession";
 import { ChapterField } from "./ChapterField";
 import { MemberAvatar } from "./MemberAvatar";
+import { RankingPaymentFields } from "./RankingPaymentFields";
 
 const nextOf = (ladder: RankLadderStep[], rankId?: string | null) => {
   const i = ladder.findIndex((r) => r.id === rankId);
@@ -25,15 +28,20 @@ const nextOf = (ladder: RankLadderStep[], rankId?: string | null) => {
  * Only active ambassadors already on the association's records appear.
  * Each boy sits for the rank after his last rank; when that rank is
  * missing or wrong, the chapter picks it here and his record is updated.
+ *
+ * The fee is paid for exactly the boys selected (selected × fee) and the
+ * proof goes with the registration; the ranking officer then checks it.
  */
 export function RegisterCandidatesDrawer({
   open,
   fee,
+  account,
   sessionTitle,
   onClose,
 }: {
   open: boolean;
   fee: number;
+  account: PaymentAccount | null;
   sessionTitle: string;
   onClose: () => void;
 }) {
@@ -49,6 +57,8 @@ export function RegisterCandidatesDrawer({
   const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [editing, setEditing] = useState<Set<string>>(new Set());
   const [showErrors, setShowErrors] = useState(false);
+  const [payment, setPayment] = useState(emptyPaymentDraft);
+  const total = fee * selected.size;
 
   const ladder = useMemo(() => data?.ladder ?? [], [data]);
   const members = useMemo(() => data?.members ?? [], [data]);
@@ -75,6 +85,7 @@ export function RegisterCandidatesDrawer({
     setPicked(new Map());
     setEditing(new Set());
     setShowErrors(false);
+    setPayment(emptyPaymentDraft());
     setPickedChapterId(null);
   };
   const close = () => {
@@ -110,15 +121,21 @@ export function RegisterCandidatesDrawer({
       setShowErrors(true);
       return errorToast("Pick the last rank for each highlighted ambassador.", "Rank needed");
     }
+    const proof = fee > 0 ? toPaymentProof(payment) : null;
+    if (fee > 0 && !proof) {
+      setShowErrors(true);
+      return errorToast(`Pay ${naira(total)} and upload the proof of payment.`, "Payment needed");
+    }
     try {
       const result = await register.mutateAsync({
         chapterId,
         entries: [...selected].map((id) => ({ memberId: id, lastRankId: picked.get(id) ?? null })),
+        payment: proof,
       });
       successToast(
         `${result.registered} candidate${result.registered === 1 ? "" : "s"} registered.${
-          picked.size ? " Corrected ranks were saved to their records." : ""
-        }`,
+          fee > 0 ? " The association will confirm once the payment is checked." : ""
+        }${picked.size ? " Corrected ranks were saved to their records." : ""}`,
       );
       close();
     } catch (err) {
@@ -139,12 +156,13 @@ export function RegisterCandidatesDrawer({
       onSubmit={submit}
       onCancel={close}
       submitting={register.isPending}
-      submitDisabled={selected.size === 0}
+      submitDisabled={selected.size === 0 || (fee > 0 && !account?.accountNumber)}
       submitLabel={selected.size ? `Register ${selected.size}` : "Register"}
       footerStart={
-        fee > 0 && selected.size > 0 ? (
+        fee > 0 ? (
           <p className="text-sm text-text-muted">
-            Fee: <strong className="text-text-dark">{naira(fee * selected.size)}</strong>
+            {selected.size} × {naira(fee)} ={" "}
+            <strong className="tabular-nums text-text-dark">{naira(total)}</strong>
           </p>
         ) : undefined
       }
@@ -162,6 +180,10 @@ export function RegisterCandidatesDrawer({
         Check each boy's last rank before you register. If it's missing or wrong, choose "Change rank" and pick the
         right one. We'll update his record too.
       </p>
+
+      {fee > 0 ? (
+        <h3 className="text-sm font-semibold text-text-dark">1. Who is sitting the exam?</h3>
+      ) : null}
 
       {isLoading ? (
         <div className="flex justify-center py-12">
@@ -288,6 +310,32 @@ export function RegisterCandidatesDrawer({
           </ul>
         </div>
       )}
+
+      {fee > 0 ? (
+        <section className="space-y-3" aria-labelledby="ranking-pay">
+          <div>
+            <h3 id="ranking-pay" className="text-sm font-semibold text-text-dark">
+              2. Pay and upload proof
+            </h3>
+            <p className="mt-0.5 text-xs text-text-muted">
+              {naira(fee)} for each boy you register. Pay only for those selected above.
+            </p>
+          </div>
+          {selected.size === 0 ? (
+            <p className="rounded-xl bg-surface-secondary px-4 py-3 text-sm text-text-muted">
+              Select the ambassadors first to see the amount to pay.
+            </p>
+          ) : (
+            <RankingPaymentFields
+              amount={total}
+              account={account}
+              value={payment}
+              onChange={setPayment}
+              showErrors={showErrors}
+            />
+          )}
+        </section>
+      ) : null}
     </FormDrawer>
   );
 }

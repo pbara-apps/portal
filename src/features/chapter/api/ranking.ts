@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { PaymentAccount } from "@/types/admin";
 import {
-  mapFeeBill,
+  mapRankingPayment,
   mapRankingRegistration,
   mapRankingSession,
-  type RankingFeeBill,
+  type RankingPayment,
   type RankingRegistration,
   type RankingSession,
 } from "@/types/ranking";
@@ -16,7 +17,17 @@ export interface PortalRankingOverview {
   /** Registration is open and the deadline hasn't passed. */
   canRegister: boolean;
   registrations: RankingRegistration[];
-  bills: (RankingFeeBill & { chapterId: string })[];
+  /** One per batch of candidates registered, each with its proof of payment. */
+  payments: RankingPayment[];
+  /** Where to pay the fee; null when the session is free or the account isn't set. */
+  paymentAccount: PaymentAccount | null;
+}
+
+/** Proof of payment sent with a registration, or again after a rejection. */
+export interface RankingPaymentProof {
+  proofUrl: string;
+  paidOn: string;
+  reference?: string | null;
 }
 
 /** An ambassador as the registration drawer sees him. */
@@ -39,7 +50,7 @@ export interface RankLadderStep {
   order: number;
 }
 
-/** The session chapters should see, with this chapter's candidates and fee bills. */
+/** The session chapters should see, with this chapter's candidates and payments. */
 export const usePortalRanking = (chapterId?: string) =>
   useQuery({
     queryKey: [...key, "overview", chapterId ?? "all"],
@@ -48,16 +59,15 @@ export const usePortalRanking = (chapterId?: string) =>
         session: unknown;
         canRegister?: boolean;
         registrations: unknown[];
-        bills: { chapter?: { _id?: string } | string }[];
+        payments?: unknown[];
+        paymentAccount?: PaymentAccount | null;
       };
       return {
         session: raw.session ? mapRankingSession(raw.session) : null,
         canRegister: raw.canRegister === true,
         registrations: raw.registrations.map(mapRankingRegistration),
-        bills: raw.bills.map((b) => ({
-          ...mapFeeBill(b)!,
-          chapterId: String(typeof b.chapter === "object" ? b.chapter?._id : b.chapter),
-        })),
+        payments: (raw.payments ?? []).map(mapRankingPayment),
+        paymentAccount: raw.paymentAccount ?? null,
       };
     },
   });
@@ -80,8 +90,7 @@ function useRankingMutation<T, R = unknown>(fn: (vars: T) => Promise<R>) {
     mutationFn: fn,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key });
-      // Bills and members change too (fee bill, corrected ranks).
-      qc.invalidateQueries({ queryKey: ["chapter-portal", "dues"] });
+      // Corrected ranks change member records too.
       qc.invalidateQueries({ queryKey: ["chapter-portal", "members"] });
     },
   });
@@ -89,11 +98,20 @@ function useRankingMutation<T, R = unknown>(fn: (vars: T) => Promise<R>) {
 
 export const useRegisterCandidates = () =>
   useRankingMutation(
-    async (body: { chapterId: string; entries: { memberId: string; lastRankId?: string | null }[] }) =>
+    async (body: {
+      chapterId: string;
+      entries: { memberId: string; lastRankId?: string | null }[];
+      payment?: RankingPaymentProof | null;
+    }) =>
       (await chapterHttp.post("/ranking/registrations", body)).data as { registered: number },
   );
 
 export const useWithdrawCandidate = () =>
   useRankingMutation(async (id: string) => {
     await chapterHttp.delete(`/ranking/registrations/${id}`);
+  });
+
+export const useResubmitRankingPayment = () =>
+  useRankingMutation(async ({ id, ...proof }: RankingPaymentProof & { id: string }) => {
+    await chapterHttp.put(`/ranking/payments/${id}`, proof);
   });

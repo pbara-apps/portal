@@ -2,8 +2,7 @@ import dayjs from "dayjs";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
-import { BILL_STATUS_LABELS } from "@/types/finance";
-import type { RankingChapterRow, RankingRegistration, RankingSession } from "@/types/ranking";
+import { RANKING_PAYMENT_LABELS, type RankingChapterRow, type RankingRegistration, type RankingSession } from "@/types/ranking";
 
 /** Plain-text naira for the PDF (the ₦ sign isn't in jsPDF's built-in fonts). */
 const ngn = (n: number) => `NGN ${n.toLocaleString("en-NG")}`;
@@ -26,11 +25,12 @@ function candidateRows(rows: RankingRegistration[]) {
     Church: r.church.name,
     "Last rank": r.fromRank.name,
     "Exam rank": r.examRank.name,
+    Payment: r.payment ? RANKING_PAYMENT_LABELS[r.payment.status] : "Free",
     Registered: dayjs(r.createdAt).format("YYYY-MM-DD"),
   }));
 }
 
-/** Excel workbook: candidates, plus each chapter's fee bill when given. */
+/** Excel workbook: candidates, plus each chapter's fee totals when given. */
 export function exportRankingExcel(
   session: RankingSession,
   rows: RankingRegistration[],
@@ -39,15 +39,15 @@ export function exportRankingExcel(
 ) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(candidateRows(rows)), "Candidates");
-  if (chapters?.length) {
+  if (chapters?.length && session.fee > 0) {
     const fees = chapters.map((c) => ({
       Chapter: c.chapter.name,
       Church: c.church.name,
       Candidates: c.candidates,
-      "Fee (NGN)": c.bill?.amountDue ?? 0,
-      "Paid (NGN)": c.bill?.amountPaid ?? 0,
-      "Balance (NGN)": c.bill?.balance ?? 0,
-      Status: c.bill ? BILL_STATUS_LABELS[c.bill.status] : session.fee > 0 ? "No bill" : "Free",
+      "Fees (NGN)": c.fees.expected,
+      "Confirmed (NGN)": c.fees.confirmed,
+      "Awaiting check (NGN)": c.fees.pending,
+      "Rejected (NGN)": c.fees.rejected,
     }));
     XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(fees), "Chapters & fees");
   }
@@ -104,19 +104,19 @@ export function exportRankingPdf(
     ...tableStyle,
   });
 
-  if (chapters?.length) {
+  if (chapters?.length && session.fee > 0) {
     const lastY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 72;
     autoTable(doc, {
       startY: lastY + 24,
-      head: [["Chapter", "Church", "Candidates", "Fee", "Paid", "Balance", "Status"]],
+      head: [["Chapter", "Church", "Candidates", "Fees", "Confirmed", "Awaiting check", "Rejected"]],
       body: chapters.map((c) => [
         c.chapter.name,
         c.church.name,
         c.candidates,
-        ngn(c.bill?.amountDue ?? 0),
-        ngn(c.bill?.amountPaid ?? 0),
-        ngn(c.bill?.balance ?? 0),
-        c.bill ? BILL_STATUS_LABELS[c.bill.status] : session.fee > 0 ? "No bill" : "Free",
+        ngn(c.fees.expected),
+        ngn(c.fees.confirmed),
+        ngn(c.fees.pending),
+        ngn(c.fees.rejected),
       ]),
       ...tableStyle,
     });

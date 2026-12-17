@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import {
   LuArrowRight,
   LuCalendarDays,
@@ -8,29 +7,43 @@ import {
   LuMapPin,
   LuMedal,
   LuTrash2,
+  LuUpload,
   LuUserPlus,
   LuWallet,
 } from "react-icons/lu";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { FormDrawer } from "@/components/shared/FormDrawer";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useRetained } from "@/hooks/useRetained";
 import { exportRankingPdf } from "@/lib/export/ranking";
 import { cn } from "@/lib/utils";
-import { BILL_STATUS_CLASSES, BILL_STATUS_LABELS, naira } from "@/types/finance";
-import { RANKING_STAGE_LABELS, type RankingRegistration } from "@/types/ranking";
-import { usePortalRanking, useWithdrawCandidate } from "../api/ranking";
+import type { PaymentAccount } from "@/types/admin";
+import { naira } from "@/types/finance";
+import {
+  RANKING_PAYMENT_CLASSES,
+  RANKING_PAYMENT_LABELS,
+  RANKING_STAGE_LABELS,
+  type RankingPayment,
+  type RankingPaymentStatus,
+  type RankingRegistration,
+} from "@/types/ranking";
+import { usePortalRanking, useResubmitRankingPayment, useWithdrawCandidate } from "../api/ranking";
 import { ChapterSwitcher } from "../components/ChapterSwitcher";
 import { MemberAvatar } from "../components/MemberAvatar";
+import { RankingPaymentFields } from "../components/RankingPaymentFields";
 import { RegisterCandidatesDrawer } from "../components/RegisterCandidatesDrawer";
 import { formatDate } from "../lib/member-utils";
 import { primaryMemberNumber } from "../lib/ran-number";
+import { emptyPaymentDraft, toPaymentProof } from "../lib/ranking-payment";
 import { useActiveChapterId, useChapterSession } from "../store/useChapterSession";
 
 /**
  * Ranking — the yearly ranking examination from the chapter's side:
- * register ambassadors while registration is open, follow the fee bill
- * (paid on Dues & Levies) and print the candidate list.
+ * register ambassadors while registration is open (paying for exactly
+ * those registered, with the proof), follow each payment's check and
+ * print the candidate list.
  */
 export default function RankingPage() {
   const chapterId = useActiveChapterId();
@@ -39,10 +52,12 @@ export default function RankingPage() {
   const withdraw = useWithdrawCandidate();
   const [registering, setRegistering] = useState(false);
   const [removing, setRemoving] = useState<RankingRegistration | null>(null);
+  const [resubmitting, setResubmitting] = useState<RankingPayment | null>(null);
 
   const session = data?.session ?? null;
   const registrations = data?.registrations ?? [];
-  const bills = data?.bills ?? [];
+  const payments = data?.payments ?? [];
+  const paymentsOpen = session?.stage === "registration_open" || session?.stage === "registration_closed";
   const canRegister = data?.canRegister === true;
   const showChapter = !chapterId && chapters.length > 1;
   const chapterName = chapterId ? chapters.find((c) => c.id === chapterId)?.name : undefined;
@@ -149,36 +164,47 @@ export default function RankingPage() {
             </div>
           </section>
 
-          {bills.length > 0 ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {bills.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-4 rounded-2xl border border-text-dark/5 bg-surface p-4">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
-                      Examination fee
-                      {showChapter ? (
-                        <span className="font-normal text-text-muted">· {chapters.find((c) => c.id === b.chapterId)?.name}</span>
+          {payments.length > 0 ? (
+            <section aria-labelledby="ranking-payments" className="space-y-3">
+              <h3 id="ranking-payments" className="text-sm font-semibold text-primary">
+                Payments
+              </h3>
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {payments.map((p) => (
+                  <li
+                    key={p.id}
+                    className={cn(
+                      "flex flex-col gap-3 rounded-2xl border bg-surface p-4",
+                      p.status === "rejected" ? "border-danger/25" : "border-text-dark/5",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-lg font-semibold tabular-nums text-text-dark">{naira(p.amount)}</p>
+                        <p className="text-xs text-text-muted">
+                          {p.candidates} candidate{p.candidates === 1 ? "" : "s"} · paid {formatDate(p.paidOn)}
+                          {showChapter ? ` · ${p.chapter.name}` : ""}
+                        </p>
+                      </div>
+                      <PaymentPill status={p.status} />
+                    </div>
+                    {p.status === "rejected" && p.reviewNote ? (
+                      <p className="rounded-lg bg-danger/5 px-3 py-2 text-xs text-danger">{p.reviewNote}</p>
+                    ) : null}
+                    <div className="mt-auto flex items-center justify-between gap-3 text-xs">
+                      <a href={p.proofUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline">
+                        <LuFileText size={13} /> Proof
+                      </a>
+                      {p.status === "rejected" && paymentsOpen ? (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setResubmitting(p)}>
+                          <LuUpload size={14} /> Send new proof
+                        </Button>
                       ) : null}
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", BILL_STATUS_CLASSES[b.status])}>
-                        {BILL_STATUS_LABELS[b.status]}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-text-muted">
-                      {naira(b.amountPaid)} paid of {naira(b.amountDue)}
-                      {b.pendingAmount > 0 ? ` · ${naira(b.pendingAmount)} being checked` : ""}
-                    </p>
-                  </div>
-                  {b.balance - b.pendingAmount > 0 ? (
-                    <Link
-                      to="/chapter/dues"
-                      className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline"
-                    >
-                      Pay {naira(b.balance - b.pendingAmount)} <LuArrowRight size={14} />
-                    </Link>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
 
           <section className="rounded-2xl border border-text-dark/5 bg-surface">
@@ -221,7 +247,12 @@ export default function RankingPage() {
                       <span className="font-semibold text-primary">{r.examRank.name}</span>
                     </span>
                     <span className="font-mono text-xs tabular-nums text-text-dark sm:w-32">{r.candidateNumber}</span>
-                    {canRegister ? (
+                    {r.payment ? (
+                      <span className="sm:w-32">
+                        <PaymentPill status={r.payment.status} />
+                      </span>
+                    ) : null}
+                    {canRegister && r.payment?.status !== "verified" ? (
                       <Button
                         type="button"
                         size="sm"
@@ -245,6 +276,7 @@ export default function RankingPage() {
         <RegisterCandidatesDrawer
           open={registering}
           fee={session.fee}
+          account={data?.paymentAccount ?? null}
           sessionTitle={session.title}
           onClose={() => setRegistering(false)}
         />
@@ -253,13 +285,87 @@ export default function RankingPage() {
       <ConfirmDialog
         isOpen={!!removing}
         title="Remove candidate?"
-        message={`${removing?.member.fullName ?? "This ambassador"} won't sit the examination. You can register him again before the deadline.`}
+        message={`${removing?.member.fullName ?? "This ambassador"} won't sit the examination. You can register him again before the deadline.${
+          removing?.payment && session ? ` His ${naira(session.fee)} comes off the payment he was registered with. Settle any money already sent with the association.` : ""
+        }`}
         confirmLabel="Remove"
         loading={withdraw.isPending}
         onClose={() => setRemoving(null)}
         onConfirm={handleRemove}
       />
+
+      <ResubmitPaymentDrawer
+        payment={resubmitting}
+        account={data?.paymentAccount ?? null}
+        onClose={() => setResubmitting(null)}
+      />
     </div>
+  );
+}
+
+function PaymentPill({ status }: { status: RankingPaymentStatus }) {
+  return (
+    <span className={cn("inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", RANKING_PAYMENT_CLASSES[status])}>
+      {RANKING_PAYMENT_LABELS[status]}
+    </span>
+  );
+}
+
+/** After the association rejects a payment, the chapter sends a new proof for the same candidates. */
+function ResubmitPaymentDrawer({
+  payment,
+  account,
+  onClose,
+}: {
+  payment: RankingPayment | null;
+  account: PaymentAccount | null;
+  onClose: () => void;
+}) {
+  const shown = useRetained(payment);
+  const resubmit = useResubmitRankingPayment();
+  const [draft, setDraft] = useState(emptyPaymentDraft);
+  const [showErrors, setShowErrors] = useState(false);
+
+  const close = () => {
+    setDraft(emptyPaymentDraft());
+    setShowErrors(false);
+    onClose();
+  };
+
+  if (!shown) return null;
+
+  const submit = async () => {
+    const proof = toPaymentProof(draft);
+    if (!proof) {
+      setShowErrors(true);
+      return;
+    }
+    try {
+      await resubmit.mutateAsync({ id: shown.id, ...proof });
+      successToast("New proof sent. The association will check it.", "Sent");
+      close();
+    } catch (err) {
+      errorToast((err as { message?: string })?.message ?? "Unable to send.", "Not sent");
+    }
+  };
+
+  return (
+    <FormDrawer
+      open={payment !== null}
+      title="Send a new proof"
+      description={`${naira(shown.amount)} for ${shown.candidates} candidate${shown.candidates === 1 ? "" : "s"}.`}
+      onSubmit={submit}
+      onCancel={close}
+      submitting={resubmit.isPending}
+      submitLabel="Send for checking"
+    >
+      {shown.reviewNote ? (
+        <p className="rounded-lg bg-danger/5 px-3 py-2.5 text-sm text-danger">
+          <span className="font-semibold">Why it was rejected:</span> {shown.reviewNote}
+        </p>
+      ) : null}
+      <RankingPaymentFields amount={shown.amount} account={account} value={draft} onChange={setDraft} showErrors={showErrors} />
+    </FormDrawer>
   );
 }
 

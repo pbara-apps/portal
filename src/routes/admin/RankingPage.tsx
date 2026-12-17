@@ -5,6 +5,7 @@ import {
   LuCalendarDays,
   LuCircleCheck,
   LuClipboardList,
+  LuHourglass,
   LuLock,
   LuLockOpen,
   LuMapPin,
@@ -24,7 +25,7 @@ import { ViewTabs } from "@/components/shared/ViewTabs";
 import { errorToast, successToast } from "@/components/shared/toast-notification";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CandidatesTable, ChapterFeesTable } from "@/features/admin/components/ranking/RankingTables";
+import { CandidatesTable, RankingPaymentsTable } from "@/features/admin/components/ranking/RankingTables";
 import { SessionDrawer } from "@/features/admin/components/ranking/SessionDrawer";
 import { formatDate } from "@/features/chapter/lib/member-utils";
 import useCurrentUser from "@/hooks/useCurrentUser";
@@ -33,7 +34,7 @@ import { naira } from "@/types/finance";
 import { RANKING_STAGE_LABELS, type RankingSession, type RankingStage } from "@/types/ranking";
 import { canManageRanking } from "@/types/user";
 
-type Tab = "candidates" | "chapters";
+type Tab = "candidates" | "payments";
 
 const STAGE_TONE: Record<RankingStage, StatusTone> = {
   draft: "neutral",
@@ -54,7 +55,7 @@ function stageAction(s: RankingSession): StageAction | null {
       label: "Open registration",
       confirm: "Open registration",
       message: `Every chapter is notified and can register ambassadors until ${formatDate(s.registrationDeadline)}.${
-        s.fee > 0 ? ` Each chapter is billed ${naira(s.fee)} per candidate through Dues & Levies.` : ""
+        s.fee > 0 ? ` They pay ${naira(s.fee)} for each boy they register and attach the proof; you confirm it under Payments.` : ""
       }`,
     };
   }
@@ -79,14 +80,15 @@ function stageAction(s: RankingSession): StageAction | null {
 
 /**
  * Ranking (ranking officers and super admins). One page per examination
- * year: its stage and details, candidates and each chapter's fee bill.
+ * year: its stage and details, candidates, and the fee payments chapters
+ * send with their registrations, confirmed here.
  * Results and awards will join as tabs here.
  */
 export default function RankingPage() {
   const allowed = canManageRanking(useCurrentUser((s) => s.user));
   const { data: sessions = [], isLoading: loadingSessions, isError, refetch } = useRankingSessions(allowed);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "chapters" ? "chapters" : "candidates";
+  const tab: Tab = params.get("tab") === "payments" ? "payments" : "candidates";
   // Default to the session open for registration, else the newest.
   const sessionId =
     sessions.find((s) => s.id === params.get("session"))?.id ??
@@ -151,13 +153,14 @@ export default function RankingPage() {
 
   const action = session ? stageAction(session) : null;
   const summary = detail?.summary;
+  const pendingCount = detail?.payments.filter((p) => p.status === "pending").length ?? 0;
   const editable = session && session.stage !== "published" && session.stage !== "archived";
 
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Ranking"
-        description="Run the yearly ranking examination: open registration, follow each chapter's candidates and their fees."
+        description="Run the yearly ranking examination: open registration, follow each chapter's candidates and confirm their payments."
         actions={
           <>
             {sessions.length > 1 ? (
@@ -272,18 +275,25 @@ export default function RankingPage() {
             <StatCard label="Candidates" value={summary?.candidates.toLocaleString() ?? "—"} icon={LuUsers} loading={loadingDetail} />
             <StatCard label="Chapters registered" value={summary?.chapters.toLocaleString() ?? "—"} icon={LuClipboardList} loading={loadingDetail} />
             <StatCard
-              label="Fees collected"
-              value={summary ? naira(summary.fees.collected) : "—"}
-              description={summary && session.fee > 0 ? `of ${naira(summary.fees.expected)} expected` : "No fee"}
+              label="Fees confirmed"
+              value={summary ? naira(summary.fees.confirmed) : "—"}
+              description={summary && session.fee > 0 ? `of ${naira(summary.fees.expected)} for all candidates` : "No fee"}
               icon={LuCircleCheck}
               tone="success"
               loading={loadingDetail}
             />
             <StatCard
-              label="Outstanding"
-              value={summary ? naira(summary.fees.outstanding) : "—"}
-              icon={LuWallet}
-              tone={summary && summary.fees.outstanding > 0 ? "danger" : "default"}
+              label="Awaiting check"
+              value={summary ? naira(summary.fees.pending) : "—"}
+              description={
+                pendingCount > 0
+                  ? `${pendingCount} payment${pendingCount === 1 ? "" : "s"} to confirm`
+                  : summary && summary.fees.rejected > 0
+                    ? `${naira(summary.fees.rejected)} rejected, waiting for new proof`
+                    : "Nothing to check"
+              }
+              icon={LuHourglass}
+              tone={pendingCount > 0 ? "warning" : "default"}
               loading={loadingDetail}
             />
           </div>
@@ -306,7 +316,7 @@ export default function RankingPage() {
             aria-label="Ranking views"
             tabs={[
               { id: "candidates" as Tab, label: "Candidates", count: summary?.candidates },
-              { id: "chapters" as Tab, label: "Chapters & fees", count: detail?.chapters.length },
+              { id: "payments" as Tab, label: pendingCount > 0 ? "Payments to confirm" : "Payments", count: pendingCount || detail?.payments.length },
             ]}
             value={tab}
             onChange={(t) => setParam("tab", t === "candidates" ? null : t)}
@@ -314,7 +324,7 @@ export default function RankingPage() {
           {tab === "candidates" ? (
             <CandidatesTable key={session.id} detail={detail} isLoading={loadingDetail} />
           ) : (
-            <ChapterFeesTable key={session.id} detail={detail} isLoading={loadingDetail} />
+            <RankingPaymentsTable key={session.id} detail={detail} isLoading={loadingDetail} />
           )}
         </>
       )}

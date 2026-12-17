@@ -12,7 +12,7 @@ const dateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
 
 /**
  * Create or edit a ranking session. The fee and year lock once
- * registration has opened, because bills and candidate numbers use them.
+ * registration has opened, because payments and candidate numbers use them.
  */
 export function SessionDrawer({
   open,
@@ -135,7 +135,7 @@ function SessionForm({
         <p className="-mt-2 text-xs text-muted">The year and fee are fixed once registration has opened.</p>
       ) : (
         <p className="-mt-2 text-xs text-muted">
-          With a fee, opening registration bills each chapter: its candidates × the fee, paid through Dues & Levies.
+          The fee is per candidate. Chapters pay only for the boys they register and attach the proof when registering.
         </p>
       )}
       <Input

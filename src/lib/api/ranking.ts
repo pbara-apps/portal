@@ -29,15 +29,12 @@ export const useRankingSession = (id: string | null) =>
     queryFn: async () => mapRankingSessionDetail((await http.get(`/ranking/sessions/${id}`)).data),
   });
 
-/** Every ranking change refreshes sessions, details and (for fees) finance. */
+/** Every ranking change refreshes the sessions and the open session's details. */
 function useRankingMutation<T, R = unknown>(fn: (vars: T) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: rankingKeys.all });
-      qc.invalidateQueries({ queryKey: ["finance"] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: rankingKeys.all }),
   });
 }
 
@@ -63,4 +60,14 @@ export const useSetRankingStage = () =>
 export const useRemoveRankingRegistration = () =>
   useRankingMutation(async (id: string) => {
     await http.delete(`/ranking/registrations/${id}`);
+  });
+
+export const useVerifyRankingPayment = () =>
+  useRankingMutation(async (id: string) => {
+    await http.post(`/ranking/payments/${id}/verify`);
+  });
+
+export const useRejectRankingPayment = () =>
+  useRankingMutation(async ({ id, note }: { id: string; note: string }) => {
+    await http.post(`/ranking/payments/${id}/reject`, { note });
   });
